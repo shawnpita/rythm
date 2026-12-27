@@ -30,7 +30,7 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
    - Secret `JAMENDO_CLIENT_ID` — required for Jamendo.
    - Secret `LISTENBRAINZ_USER_TOKEN` — optional; enables the shared ListenBrainz identity lookup.
    - Secret `YOUTUBE_API_KEY` — optional; enables official YouTube Data API catalogue search.
-   Use the **Secret** type for both. Do not store these values in build variables, GitHub files, or `runtime-config.js`. Select **Deploy** after saving the secrets.
+   Use the **Secret** type for each configured secret. Do not store these values in build variables, GitHub files, or `runtime-config.js`. Select **Deploy** after saving the secrets.
 6. The app-wide public Worker URL is set in `runtime-config.js` as `PROXY_BASE_URL`. Every Rythm visitor uses that same service; no listener needs to configure credentials.
 7. Visit the Worker URL followed by `/health`. It should return `musicbrainz: true`, `jamendo: true` after adding the Jamendo secret, `listenbrainz: true` only when the optional ListenBrainz token is configured, and `youtube_data_api: true` when the optional YouTube key is configured.
 
@@ -49,7 +49,7 @@ The YouTube Music catalogue adapter uses an undocumented web-client search endpo
 
 ## Security and terms
 
-- Never commit Jamendo or ListenBrainz tokens into GitHub or `runtime-config.js`.
+- Never commit Jamendo, ListenBrainz or YouTube API credentials into GitHub or `runtime-config.js`.
 - Confirm Jamendo's current API terms and each track's Creative Commons licence before use or redistribution. Commercial use may require a separate agreement.
 - ListenBrainz is a recording metadata lookup in Rythm, not an audio source.
 - MusicBrainz requests are routed through the Worker with the application's descriptive User-Agent and a single global Durable Object queue. The SQLite-backed Durable Object uses no external database and is available on Cloudflare Workers Free, subject to its published daily request and compute limits.
