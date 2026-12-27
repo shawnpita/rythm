@@ -16,9 +16,10 @@ const cur=()=>lib.queue[lib.index];
 let blobUrl, lists=[], loadId=0;
 const soundEffects=createAudioEffects(audio,toast);
 const streamResolver=new StreamResolver({
- identityLookup:query=>lookupRecording(query,{
+ identityLookup:(query,options={})=>lookupRecording(query,{
   getCache:key=>tx('lookups','readonly',s=>s.get(key)),
-  setCache:(key,value)=>tx('lookups','readwrite',s=>s.put(value,key))
+  setCache:(key,value)=>tx('lookups','readwrite',s=>s.put(value,key)),
+  signal:options.signal
  }),
  providers:createStreamProviders(),
  previewProvider,
@@ -202,11 +203,13 @@ function rows(list,pl){
   const action=canPlay?'play':t.source==='listenbrainz'?'resolve':'find-full';
   const badge=t.requiresAccount
    ? '<span class="result-badge unavailable">Account-dependent player</span>'
-   : t.isPreview
-    ? '<span class="result-badge preview">Preview · 30 sec</span>'
-    : t.youtubeVideoId||t.embedUrl
-     ? '<span class="result-badge full">Play in Rythm</span>'
-     : canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
+   : t.versionType
+    ? '<span class="result-badge preview">'+esc(t.versionType)+'</span>'
+    : t.isPreview
+     ? '<span class="result-badge preview">Preview · 30 sec</span>'
+     : t.youtubeVideoId||t.embedUrl
+      ? '<span class="result-badge full">Play in Rythm</span>'
+      : canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
   const actions=canPlay?'<button data-a="like" aria-label="Like track">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
   const creditParts=[t.attribution,t.license].filter(Boolean);
   const details=creditParts.length
@@ -229,6 +232,11 @@ function officialEmbedFor(input){
   else id=url.searchParams.get('v')||url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/)?.[1]||'';
   if(!/^[A-Za-z0-9_-]{11}$/.test(id))return {error:'Open the actual YouTube video, then paste its watch or share link.'};
   return {provider:'YouTube',src:'https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1',height:270,note:'Playback depends on the availability and restrictions of the official video.'};
+ }
+ if(host==='tiktok.com'||host==='m.tiktok.com'){
+  const match=url.pathname.match(/\/video\/(\d+)/)||url.pathname.match(/^\/player\/v1\/(\d+)/);
+  if(!match)return {error:'Open the TikTok post, copy its full video link, and paste it here.'};
+  return {provider:'TikTok',src:'https://www.tiktok.com/player/v1/'+match[1]+'?music_info=1&description=1',height:700,note:'Official TikTok player. The post may include its original video sound or attached music; TikTok controls availability and playback.'};
  }
  if(host==='soundcloud.com'&&!url.searchParams.has('secret_token')&&url.pathname.split('/').filter(Boolean).length>=2&&!/^\/(?:search|discover|you|stream|charts)(?:\/|$)/.test(url.pathname)){
   const publicUrl='https://soundcloud.com'+url.pathname.replace(/\/+$/,'');
@@ -282,7 +290,7 @@ function officialTracksFor(identity){
 
 async function searchEverywhere(query){
  const result=await streamResolver.search(query);
- return {canonical:result.canonical,tracks:result.tracks||[],previews:result.previews||[],status:result.status||[]};
+ return {canonical:result.canonical,tracks:result.tracks||[],variants:result.variants||[],previews:result.previews||[],status:result.status||[]};
 }
 let renderId=0;
 async function fill(sel,fn){const id=renderId,el=$(sel);el.innerHTML='<p class="note">Loading…</p>';try{const data=await fn();if(id===renderId){el.innerHTML=rows(data);paint()}}catch(e){if(id===renderId)el.innerHTML=`<p class="note">${esc(navigator.onLine?e.message:'You are offline')}. Try again shortly.</p>`}}
@@ -291,13 +299,27 @@ function render(){
  const sharedMusicApi=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
  if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1>Your audio is ready to import</h1><p class="home-copy">Shared audio files are saved locally on this device and are never uploaded.</p><button data-share-import>Import shared audio</button> <a href="#library">Open library</a><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')})}else if(page==='search'){
-  view.innerHTML='<h1>Search music</h1><p class="note">Find a song by title, artist or both. Rythm checks matching recordings and playable versions, then keeps playback inside the app.</p><form class="bar"><input name="q" placeholder="Song title or song by artist" autocomplete="off" required><button>Search music</button></form><div id="res"></div>';
+  view.innerHTML='<h1>Search music</h1><p class="note">Search a song by title or artist, explore alternate edits, or paste a public YouTube, SoundCloud or TikTok link to play it in Rythm.</p><form class="bar"><input name="q" placeholder="Song title, artist, or public music/video link" autocomplete="off" required><button>Search music</button></form><div id="res"></div>';
   view.querySelector('form').onsubmit=async e=>{
    e.preventDefault();
    const query=e.target.q.value.trim();if(!query)return;
    const id=++renderId;lists=[];
-   $('#res').innerHTML='<p class="note">Looking for the exact recording…</p>';
-   const result=await searchEverywhere(query);if(id!==renderId)return;
+   let directUrl=null;try{directUrl=new URL(query)}catch{}
+   if(directUrl){
+    const parsed=officialEmbedFor(query);
+    if(!parsed.error){
+     const videoId=parsed.provider==='YouTube'?(parsed.src.match(/embed\/([A-Za-z0-9_-]{11})/)||[])[1]:'';
+     const directTrack=videoId
+      ? {id:'platform:youtube:'+videoId,source:'youtube',title:'YouTube video',artist:'Official YouTube player',youtubeVideoId:videoId,playable:true,attribution:'YouTube · official embedded player',page:query}
+      : {id:'platform:'+parsed.provider.toLowerCase()+':'+parsed.src,source:'official-embed',title:parsed.provider+' post',artist:'Official '+parsed.provider+' player',embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height||315,embedNote:parsed.note||'',playable:true,attribution:'Official embedded player',page:query};
+     $('#res').innerHTML='<section class="full-results"><h2>Play from '+esc(parsed.provider)+'</h2>'+rows([directTrack])+'</section>';
+     paint();return;
+    }
+   }
+   $('#res').innerHTML='<p class="note">Searching catalogues in parallel…</p>';
+   let result;
+   try{result=await searchEverywhere(query)}catch(error){if(id===renderId)$('#res').innerHTML='<p class="note">'+esc(error?.message||'Search failed. Try again.')+'</p>';return}
+   if(id!==renderId)return;
    const officialTracks=officialTracksFor(result.canonical);
    const appleEmbeds=[];
    for(const preview of result.previews||[]){
@@ -314,7 +336,10 @@ function render(){
    }
    const fullMarkup=unifiedTracks.length
     ? '<section class="full-results"><h2>Full-length options</h2>'+rows(unifiedTracks)+'</section>'
-    : '<p class="note">No freely playable full-length source was verified for this recording. Account-dependent platform players and short previews are listed separately below.</p>';
+    : '<p class="note">No verified exact full-length source was found. Check alternate versions and platform players below.</p>';
+   const versionMarkup=(result.variants||[]).length
+    ? '<section class="version-results"><h2>Other versions & edits</h2><p class="note">Related remixes, covers, live performances, acoustic takes, slowed or sped-up edits—not verified copies of the original studio master.</p>'+rows(result.variants)+'</section>'
+    : '';
    const accountMarkup=accountPlayers.length
     ? '<section class="account-players"><h2>Platform players</h2><p class="note">Playback length depends on the platform, your account and regional availability. These are not verified free full-track streams.</p>'+rows(accountPlayers)+'</section>'
     : '';
@@ -323,7 +348,9 @@ function render(){
    const previewMarkup=remainingPreviews.length
     ? '<section class="preview-results"><h2>Short previews</h2><p class="note">These are short previews, not complete songs.</p>'+rows(remainingPreviews)+'</section>'
     : '';
-   $('#res').innerHTML=fullMarkup+accountMarkup+previewMarkup;
+   const searchTerms=encodeURIComponent([result.canonical?.title||query,result.canonical?.artist||''].filter(Boolean).join(' '));
+   const discoveryMarkup='<section class="version-discovery"><h2>Search more versions</h2><p class="note">Find public uploads on other platforms, then paste the post or track link above to use its official player.</p><p><a href="https://www.tiktok.com/search?q='+searchTerms+'" target="_blank" rel="noopener noreferrer">TikTok edits ↗</a> · <a href="https://soundcloud.com/search/sounds?q='+searchTerms+'" target="_blank" rel="noopener noreferrer">SoundCloud uploads ↗</a></p></section>';
+   $('#res').innerHTML=fullMarkup+versionMarkup+accountMarkup+previewMarkup+discoveryMarkup;
    paint();
   };
  }
@@ -339,7 +366,7 @@ function render(){
   <section class="settings-card"><h2>App-wide setup</h2><p>The shared connection is maintained by Rythm, not individual listeners. The Jamendo Client ID and optional ListenBrainz token are stored as private Cloudflare Worker secrets, never in this website's public code.</p><p><a href="https://github.com/shawnpita/rythm/blob/main/workers/README.md" target="_blank" rel="noopener">Open the one-time setup guide ↗</a></p></section>`;
   if(sharedProxy){
    fetch(sharedProxy+'/health').then(response=>{if(!response.ok)throw new Error('Shared service returned '+response.status);return response.json()}).then(status=>{
-    const parts=['MusicBrainz: '+(status.musicbrainz?'ready':'unavailable'),'Jamendo: '+(status.jamendo?'connected':'awaiting shared Client ID'),'ListenBrainz identity: '+(status.listenbrainz?'connected':'optional token not configured')];
+    const parts=['MusicBrainz: '+(status.musicbrainz?'ready':'unavailable'),'Jamendo: '+(status.jamendo?'connected':'awaiting shared Client ID'),'ListenBrainz identity: '+(status.listenbrainz?'connected':'optional token not configured'),'Official YouTube search: '+(status.youtube_data_api?'connected':'optional API key not configured')];
     const target=$('#sharedMusicStatus');if(target)target.textContent=parts.join(' · ');
    }).catch(error=>{const target=$('#sharedMusicStatus');if(target)target.textContent='Could not reach the shared Rythm service. '+error.message});
   }
