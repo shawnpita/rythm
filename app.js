@@ -109,6 +109,7 @@ async function load(play=true,at=0,candidateIndex=0){
   frame.referrerPolicy='strict-origin-when-cross-origin';
   frame.allow='autoplay; encrypted-media; picture-in-picture; web-share';
   frame.allowFullscreen=true;slot.append(frame);
+  if(t.embedNote){const note=document.createElement('p');note.className='note';note.textContent=t.embedNote;slot.append(note)}
   lib.pos=0;expandPlayer();paint();save();return;
  }
  if(t.youtubeVideoId){
