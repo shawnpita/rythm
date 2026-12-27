@@ -44,7 +44,29 @@ export class MusicBrainzRateLimiter extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.hostname !== 'musicbrainz.org' || !url.pathname.startsWith('/ws/2/recording/')) {
+    if (url.hostname !== 'musicbrainz.org') {
+      return json({ error: 'Unsupported internal Durable Object request.' }, 400, {});
+    }
+    if (url.pathname === '/__internal/soundcloud-token') {
+      if (request.method === 'GET') {
+        const value = await this.ctx.storage.get('soundcloudToken');
+        return new Response(JSON.stringify(value || {}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+        });
+      }
+      if (request.method === 'PUT') {
+        const value = await request.json().catch(() => null);
+        if (!value || typeof value.token !== 'string' || typeof value.refreshToken !== 'string' ||
+            !Number.isFinite(Number(value.expiresAt))) {
+          return json({ error: 'Invalid SoundCloud token state.' }, 400, {});
+        }
+        await this.ctx.storage.put('soundcloudToken', value);
+        return new Response(null, { status: 204 });
+      }
+      return json({ error: 'Method not allowed.' }, 405, {});
+    }
+    if (request.method !== 'GET' || !url.pathname.startsWith('/ws/2/recording/')) {
       return json({ error: 'Only MusicBrainz recording lookups are allowed.' }, 400, {});
     }
 
@@ -233,30 +255,50 @@ function soundCloudIsApproved(env) {
     Boolean(String(env.SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE || '').trim());
 }
 
-async function readSoundCloudTokenCache() {
-  if (soundCloudTokenCache.token && soundCloudTokenCache.refreshToken) return soundCloudTokenCache;
+async function readSoundCloudTokenCache(env) {
+  if (env.MUSICBRAINZ_RATE_LIMITER) {
+    try {
+      const store = env.MUSICBRAINZ_RATE_LIMITER.getByName('global-musicbrainz');
+      const response = await store.fetch('https://musicbrainz.org/__internal/soundcloud-token');
+      if (response.ok) {
+        const stored = await response.json();
+        if (stored?.refreshToken) {
+          soundCloudTokenCache = stored;
+          return stored;
+        }
+      }
+    } catch { /* Fall back to the regional cache if the Durable Object is temporarily unavailable. */ }
+  }
+  if (soundCloudTokenCache.refreshToken) return soundCloudTokenCache;
   try {
     const response = await caches.default.match(soundCloudTokenCacheKey);
     if (response) {
       const stored = await response.json();
-      if (stored?.token && stored?.refreshToken) {
+      if (stored?.refreshToken) {
         soundCloudTokenCache = stored;
         return stored;
       }
     }
-  } catch { /* Cache API may be unavailable on some local runtimes; use the isolate cache. */ }
+  } catch { /* Cache API may be unavailable on some local runtimes. */ }
   return soundCloudTokenCache;
 }
 
-async function writeSoundCloudTokenCache(value) {
+async function writeSoundCloudTokenCache(value, env) {
   soundCloudTokenCache = value;
+  if (env.MUSICBRAINZ_RATE_LIMITER) {
+    try {
+      const store = env.MUSICBRAINZ_RATE_LIMITER.getByName('global-musicbrainz');
+      const response = await store.fetch('https://musicbrainz.org/__internal/soundcloud-token', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(value)
+      });
+      if (response.ok) return;
+    } catch { /* Fall back to the regional cache if the Durable Object is temporarily unavailable. */ }
+  }
   try {
     await caches.default.put(soundCloudTokenCacheKey, new Response(JSON.stringify(value), {
-      headers: {
-        'Content-Type': 'application/json',
-        // Keep the single-use refresh token available across Worker isolate restarts.
-        'Cache-Control': 'public, max-age=43200'
-      }
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=43200' }
     }));
   } catch { /* The in-isolate cache remains a fallback. */ }
 }
@@ -265,7 +307,7 @@ async function getSoundCloudAccessToken(env) {
   if (soundCloudTokenPromise) return soundCloudTokenPromise;
   soundCloudTokenPromise = (async () => {
     const now = Date.now();
-    const cached = await readSoundCloudTokenCache();
+    const cached = await readSoundCloudTokenCache(env);
     if (cached.token && cached.expiresAt > now + 60_000) return cached.token;
 
     const clientId = String(env.SOUNDCLOUD_CLIENT_ID || '').trim();
@@ -314,7 +356,7 @@ async function getSoundCloudAccessToken(env) {
       refreshToken: String(body.refresh_token || cached.refreshToken || ''),
       expiresAt: now + Math.max(60, expiresIn - 90) * 1000
     };
-    await writeSoundCloudTokenCache(token);
+    await writeSoundCloudTokenCache(token, env);
     return token.token;
   })().finally(() => {
     soundCloudTokenPromise = null;
