@@ -51,7 +51,7 @@ async function youtubeMusicSearch(query) {
     durationMs: Number(item.durationMs) || (Number(item.duration) ? Number(item.duration) * 1000 : null),
     youtubeVideoId: item.videoId,
     page: 'https://www.youtube.com/watch?v=' + encodeURIComponent(item.videoId),
-    attribution: 'Official YouTube embedded playback',
+    attribution: 'Official embedded player',
     quality: 0,
     isPreview: false
   }));
