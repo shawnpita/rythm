@@ -36,6 +36,33 @@ function appendAllowed(source, target, keys) {
     if (value !== null) target.searchParams.set(key, value);
   }
 }
+
+async function cachedUpstream(url, maxAgeSeconds, fetcher) {
+  let cache = null;
+  try { cache = caches.default; } catch {}
+  const key = new Request(url.toString(), { method: 'GET' });
+  if (cache) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) return hit;
+    } catch {}
+  }
+  const response = await fetcher();
+  if (cache && response.ok) {
+    try {
+      const headers = new Headers(response.headers);
+      headers.set('Cache-Control', 'public, max-age=' + maxAgeSeconds);
+      const stored = new Response(response.clone().body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+      });
+      await cache.put(key, stored);
+    } catch {}
+  }
+  return response;
+}
+
 async function fetchMusicBrainz(url, env) {
   const run = async () => {
     const wait = Math.max(0, 1100 - (Date.now() - lastMusicBrainzRequest));
@@ -80,7 +107,7 @@ export default {
       target.searchParams.set('format', 'json');
       target.searchParams.set('audioformat', 'mp32');
       target.searchParams.set('include', target.searchParams.get('include') || 'licenses musicinfo stats');
-      const response = await fetch(target, { headers: { Accept: 'application/json' } });
+      const response = await cachedUpstream(target, 300, () => fetch(target, { headers: { Accept: 'application/json' } }));
       return copyCors(response, cors, 'public, max-age=300');
     }
 
@@ -89,12 +116,12 @@ export default {
       const target = new URL('https://api.listenbrainz.org/1/metadata/lookup/');
       appendAllowed(url, target, ['artist_name','recording_name','release_name']);
       if (!target.searchParams.has('recording_name')) return json({ error: 'recording_name is required.' }, 400, cors);
-      const response = await fetch(target, {
+      const response = await cachedUpstream(target, 86400, () => fetch(target, {
         headers: {
           Accept: 'application/json',
           Authorization: 'Token ' + env.LISTENBRAINZ_USER_TOKEN
         }
-      });
+      }));
       return copyCors(response, cors, 'public, max-age=86400');
     }
 
@@ -105,7 +132,7 @@ export default {
       }
       const target = new URL(path, 'https://musicbrainz.org');
       if (target.origin !== 'https://musicbrainz.org') return json({ error: 'Invalid MusicBrainz URL.' }, 400, cors);
-      const response = await fetchMusicBrainz(target, env);
+      const response = await cachedUpstream(target, 86400, () => fetchMusicBrainz(target, env));
       return copyCors(response, cors, 'public, max-age=86400');
     }
 
