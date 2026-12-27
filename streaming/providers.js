@@ -25,7 +25,7 @@ function candidateFromTrack(track, providerId, providerPriority) {
   };
 }
 
-async function getJSON(url, timeout = 18000) {
+async function getJSON(url, timeout = 6500) {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(timeout)
@@ -47,7 +47,7 @@ async function youtubeMusicSearch(query, identity = {}) {
   ].filter(Boolean))].slice(0, artist && title ? 2 : 1);
   const settled = await Promise.allSettled(variants.map(async q => {
     const params = new URLSearchParams({ q, limit: '14' });
-    const data = await getJSON(proxy + '/youtube-music/search?' + params, 18000);
+    const data = await getJSON(proxy + '/youtube-music/search?' + params, 6500);
     return data.results || [];
   }));
   const failed = settled.filter(item => item.status === 'rejected').length;
@@ -77,6 +77,37 @@ async function youtubeMusicSearch(query, identity = {}) {
   }));
 }
 
+
+async function youtubeDataSearch(query, identity = {}) {
+  const proxyValue = String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim();
+  const proxy = proxyValue.endsWith('/') ? proxyValue.slice(0, -1) : proxyValue;
+  if (!proxy) return [];
+
+  const q = [identity.artist, identity.title].filter(Boolean).join(' ') || String(query || '').trim();
+  if (!q) return [];
+  const params = new URLSearchParams({ q, limit: '15' });
+  const data = await getJSON(proxy + '/youtube/search?' + params, 7000);
+
+  return (data.results || []).filter(item =>
+    item.videoId &&
+    item.isAvailable !== false &&
+    Number(item.durationMs) > 0
+  ).map(item => ({
+    id: 'youtube-data:' + item.videoId,
+    source: 'youtube',
+    title: item.title || '',
+    artist: item.artist || '',
+    album: item.album || '',
+    art: item.art || '',
+    duration: Number(item.duration) || Math.round(Number(item.durationMs) / 1000),
+    durationMs: Number(item.durationMs) || null,
+    youtubeVideoId: item.videoId,
+    page: 'https://www.youtube.com/watch?v=' + encodeURIComponent(item.videoId),
+    attribution: 'YouTube · official embedded player',
+    isPreview: false
+  }));
+}
+
 export function createStreamProviders() {
   return [
     { id: 'audius', priority: 0, search: async query => (await audius.search(query)).map(t => candidateFromTrack(t, 'audius', 0)) },
@@ -84,8 +115,13 @@ export function createStreamProviders() {
     { id: 'archive', priority: 2, search: async query => (await archiveMusic.search(query)).map(t => candidateFromTrack(t, 'archive', 2)) },
     { id: 'openverse', priority: 3, search: async query => (await openverseAudio.search(query)).map(t => candidateFromTrack(t, 'openverse', 3)) },
     { id: 'wikimedia', priority: 4, search: async query => (await wikimediaAudio.search(query)).map(t => candidateFromTrack(t, 'wikimedia', 4)) },
-    { id: 'youtube', priority: 5, search: async (query, identity) => (await youtubeMusicSearch(query, identity)).map(track => ({
-      ...candidateFromTrack(track, 'youtube', 5),
+    { id: 'youtube-data', priority: 5, timeoutMs: 7000, search: async (query, identity) => (await youtubeDataSearch(query, identity)).map(track => ({
+      ...candidateFromTrack(track, 'youtube-data', 5),
+      youtubeVideoId: track.youtubeVideoId,
+      track
+    })) },
+    { id: 'youtube', priority: 6, timeoutMs: 7000, search: async (query, identity) => (await youtubeMusicSearch(query, identity)).map(track => ({
+      ...candidateFromTrack(track, 'youtube', 6),
       youtubeVideoId: track.youtubeVideoId,
       track
     })) }
