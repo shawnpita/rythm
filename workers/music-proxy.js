@@ -262,19 +262,19 @@ async function readSoundCloudTokenCache(env) {
       const response = await store.fetch('https://musicbrainz.org/__internal/soundcloud-token');
       if (response.ok) {
         const stored = await response.json();
-        if (stored?.refreshToken) {
+        if (stored?.token) {
           soundCloudTokenCache = stored;
           return stored;
         }
       }
     } catch { /* Fall back to the regional cache if the Durable Object is temporarily unavailable. */ }
   }
-  if (soundCloudTokenCache.refreshToken) return soundCloudTokenCache;
+  if (soundCloudTokenCache.token) return soundCloudTokenCache;
   try {
     const response = await caches.default.match(soundCloudTokenCacheKey);
     if (response) {
       const stored = await response.json();
-      if (stored?.refreshToken) {
+      if (stored?.token) {
         soundCloudTokenCache = stored;
         return stored;
       }
