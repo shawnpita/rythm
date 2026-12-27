@@ -190,3 +190,6 @@ body.youtube-active .np-track-meta{margin-top:14px}
 @media(max-width:480px){
  .youtube-player-slot{width:min(100%,560px);border-radius:12px}
 }
+
+body.embedded-active .np-progress{display:none}
+body.embedded-active .np-track-meta{margin-top:12px}
