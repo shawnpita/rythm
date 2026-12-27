@@ -70,13 +70,13 @@ export async function getAppleMusicKit({ proxyBaseUrl, storefront = 'ug' } = {})
         loadMusicKitScript(),
         getDeveloperToken(musicKitConfig.proxyBaseUrl)
       ]);
-      await sdk.configure({
+      const configuredInstance = await sdk.configure({
         developerToken,
         app: { name: 'Rythm', build: '1.0.0' },
         storefrontId: musicKitConfig.storefront,
         suppressErrorDialog: true
       });
-      const instance = sdk.getInstance();
+      const instance = configuredInstance || sdk.getInstance();
       if (!instance) throw new Error('Apple MusicKit did not create a player instance.');
       musicKitInstance = instance;
       return instance;
