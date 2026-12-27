@@ -451,6 +451,60 @@ export default {
 
 
 
+
+    if (url.pathname === '/soundcloud/oembed') {
+      const raw = String(url.searchParams.get('url') || '').trim();
+      let target;
+      try { target = new URL(raw); } catch { return json({ error: 'A SoundCloud URL is required.' }, 400, cors); }
+      const host = target.hostname.toLowerCase().replace(/^www\\./, '');
+      const parts = target.pathname.split('/').filter(Boolean);
+      if (target.protocol !== 'https:' || host !== 'soundcloud.com' ||
+          target.username || target.password || parts.length < 1 || parts.length > 2 ||
+          /^(search|discover|you|stream|charts|upload|settings)$/i.test(parts[0]) ||
+          !parts.every(part => /^[A-Za-z0-9_-]{1,120}$/.test(part))) {
+        return json({ error: 'Only public SoundCloud artist and track URLs can be embedded.' }, 400, cors);
+      }
+
+      const cacheKey = new URL('https://rythm-search-cache.invalid/soundcloud/oembed');
+      cacheKey.searchParams.set('url', target.origin + target.pathname);
+      try {
+        const cached = await cachedUpstream(cacheKey, 21600, async () => {
+          const upstream = new URL('https://soundcloud.com/oembed');
+          upstream.search = new URLSearchParams({
+            format: 'json',
+            url: target.origin + target.pathname,
+            maxheight: '450',
+            show_comments: 'false'
+          }).toString();
+          return fetch(upstream, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(3500)
+          });
+        });
+        if (!cached.ok) return json({ error: 'SoundCloud does not provide an embeddable player for this URL.' }, 404, cors);
+        const data = await cached.json();
+        const html = String(data.html || '');
+        const src = html.match(/<iframe[^>]+src=["']([^"']+)["']/i)?.[1] || '';
+        let embed;
+        try { embed = new URL(src); } catch {}
+        if (data.provider_name !== 'SoundCloud' || !embed ||
+            embed.hostname !== 'w.soundcloud.com' || embed.pathname !== '/player/') {
+          return json({ error: 'SoundCloud did not return a valid official player.' }, 422, cors);
+        }
+        embed.protocol = 'https:';
+        return json({
+          title: data.title || '',
+          author: data.author_name || '',
+          thumbnail: data.thumbnail_url || '',
+          height: Math.max(166, Math.min(600, Number(data.height) || 450)),
+          embedUrl: embed.href,
+          provider: 'SoundCloud'
+        }, 200, cors, { 'Cache-Control': 'public, max-age=21600' });
+      } catch {
+        return json({ error: 'SoundCloud embed lookup is temporarily unavailable.' }, 502, cors);
+      }
+    }
+
     if (url.pathname === '/youtube/search') {
       const query = String(url.searchParams.get('q') || '').trim();
       const limit = Math.max(5, Math.min(20, Number(url.searchParams.get('limit')) || 15));
