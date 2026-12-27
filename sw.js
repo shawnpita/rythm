@@ -1,4 +1,4 @@
-const CACHE='rythm-v52-eq-swipe-disc';
+const CACHE='rythm-v53-eq-swipe-disc';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
