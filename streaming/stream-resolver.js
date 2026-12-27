@@ -125,7 +125,7 @@ export class StreamResolver {
     previewProvider = null,
     onReject = () => {},
     identityTimeoutMs = 1_800,
-    providerTimeoutMs = 7_500,
+    providerTimeoutMs = 5_500,
     previewTimeoutMs = 5_000
   } = {}) {
     this.identityLookup = identityLookup;
@@ -267,7 +267,7 @@ export class StreamResolver {
     // Only hit the preview catalogue when no exact full-length source
     // was found. This avoids an unnecessary request on successful searches.
     let previews = [];
-    if (!tracks.length && this.previewProvider) {
+    if (!tracks.length && !variants.length && this.previewProvider) {
       try {
         const previewQuery = [canonical.title, canonical.artist].filter(Boolean).join(' ') || rawQuery;
         const previewResults = await deadline(
