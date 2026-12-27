@@ -75,7 +75,7 @@ async function jamendoTracks(params = {}) {
     limit: '30',
     audioformat: 'mp32',
     imagesize: '300',
-    include: 'licenses stats',
+    include: 'licenses musicinfo stats',
     ...params
   });
   const response = await getJSON(`${JAMENDO_API}/tracks/?${query}`);
@@ -135,7 +135,7 @@ function parseArchiveDuration(value) {
 async function archiveSearch(query = '', limit = 8) {
   const clauses = [
     'mediatype:audio',
-    'licenseurl:http*creativecommons.org*',
+    '(licenseurl:http*creativecommons.org* OR licenseurl:*publicdomain*)',
     'NOT access-restricted-item:true'
   ];
   const clean = String(query).replace(/[\\"{}\[\]^~*?:]/g, ' ').replace(/\s+/g, ' ').trim();

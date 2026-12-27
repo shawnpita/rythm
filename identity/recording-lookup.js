@@ -47,7 +47,7 @@ function durationFromMs(value) {
 }
 
 export async function lookupRecording(query, { getCache = async () => null, setCache = async () => {}, mbid = '' } = {}) {
-  const input = typeof query === 'string' ? { title: query } : (query || {});
+  const input = typeof query === 'string' ? { rawQuery: query, title: query } : (query || {});
   const title = String(input.title || '').trim();
   const artist = String(input.artist || '').trim();
   const album = String(input.album || '').trim();
@@ -62,8 +62,9 @@ export async function lookupRecording(query, { getCache = async () => null, setC
     const details = await musicBrainzJson('recording/' + encodeURIComponent(lookupMbid) + '?' + params);
     recording = details;
   } else if (title) {
-    const queryParts = ['recording:"' + title.replace(/"/g, '') + '"'];
-    if (artist) queryParts.push('artist:"' + artist.replace(/"/g, '') + '"');
+    const queryParts = artist
+      ? ['recording:"' + title.replace(/"/g, '') + '"', 'artist:"' + artist.replace(/"/g, '') + '"']
+      : [String(input.rawQuery || title).replace(/[\\"]/g, ' ').trim()];
     if (album) queryParts.push('release:"' + album.replace(/"/g, '') + '"');
     const params = new URLSearchParams({ query: queryParts.join(' AND '), fmt: 'json', limit: '10' });
     const results = await musicBrainzJson('recording/?' + params);
