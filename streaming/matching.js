@@ -32,7 +32,7 @@ export function normalizeMusicText(value = '') {
     .toLowerCase()
     .replace(REMASTERED, ' ')
     .replace(FEATURING, ' ')
-    .replace(/\b(?:official|official audio|official video|official music video|lyric video|lyrics video|music video|visualizer|visualiser|hd|hq|4k)\b/gi, ' ')
+    .replace(/\b(?:official music video|official audio|official video|lyric video|lyrics video|music video|visualizer|visualiser|official|hd|hq|4k)\b/gi, ' ')
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
