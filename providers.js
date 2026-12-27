@@ -14,7 +14,7 @@ async function audiusHosts() {
 const IA_SEARCH = 'https://archive.org/advancedsearch.php';
 const IA_META = 'https://archive.org/metadata/';
 
-async function getJSON(url, timeout = 15000) {
+async function getJSON(url, timeout = 6000) {
   const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
   return response.json();
@@ -46,7 +46,7 @@ async function audiusTracks(path) {
   let lastError;
   for (const host of hosts) {
     try {
-      const response = await getJSON(`${host}/v1${path}${path.includes('?') ? '&' : '?'}${AUDIUS_APP}`);
+      const response = await getJSON(`${host}/v1${path}${path.includes('?') ? '&' : '?'}${AUDIUS_APP}`, 4500);
       return (response.data || [])
         .filter(track => !track.is_stream_gated && track.is_streamable !== false)
         .map(track => ({ ...audiusTrack(track), url: `${host}/v1/tracks/${encodeURIComponent(track.id)}/stream?${AUDIUS_APP}` }));
@@ -128,7 +128,7 @@ function parseArchiveDuration(value) {
   return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
-async function archiveSearch(query = '', limit = 8) {
+async function archiveSearch(query = '', limit = 5) {
   const clauses = [
     'mediatype:audio',
     '(licenseurl:http*creativecommons.org* OR licenseurl:*publicdomain*)',
@@ -141,7 +141,7 @@ async function archiveSearch(query = '', limit = 8) {
   params.append('sort[]', 'downloads desc');
   const results = await getJSON(`${IA_SEARCH}?${params}`, 18000);
   const docs = results.response?.docs || [];
-  const metadata = await Promise.allSettled(docs.map(doc => getJSON(`${IA_META}${encodeURIComponent(doc.identifier)}`, 18000)));
+  const metadata = await Promise.allSettled(docs.map(doc => getJSON(`${IA_META}${encodeURIComponent(doc.identifier)}`, 6000)));
   const tracks = [];
   for (let i = 0; i < metadata.length; i++) {
     if (metadata[i].status !== 'fulfilled') continue;
@@ -179,8 +179,8 @@ async function archiveSearch(query = '', limit = 8) {
 }
 
 export const archiveMusic = {
-  search: query => archiveSearch(query, 8),
-  popular: () => archiveSearch('', 8)
+  search: query => archiveSearch(query, 5),
+  popular: () => archiveSearch('', 5)
 };
 
 export async function stations({ name = '', country = '', tag = '' } = {}) {
