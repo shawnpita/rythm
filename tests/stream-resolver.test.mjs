@@ -142,3 +142,69 @@ test('does not make an unnecessary preview request when alternate full versions 
   assert.equal(result.variants.length, 1);
   assert.equal(previewCalls, 0);
 });
+
+
+test('accepts a SoundCloud oEmbed candidate as a full in-app result', async () => {
+  const resolver = new StreamResolver({
+    identityLookup: async () => ({
+      title: 'Moonlight',
+      artist: 'Castlebeat',
+      durationMs: 239000,
+      isrcs: []
+    }),
+    providers: [{
+      id: 'soundcloud',
+      priority: 1,
+      search: async () => [{
+        providerId: 'soundcloud',
+        title: 'Moonlight',
+        artist: 'CASTLEBEAT',
+        embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
+        embedProvider: 'SoundCloud',
+        embedHeight: 450,
+        track: {
+          id: 'soundcloud:https://soundcloud.com/castlebeat/moonlight',
+          title: 'Moonlight',
+          artist: 'CASTLEBEAT',
+          embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
+          embedProvider: 'SoundCloud',
+          embedHeight: 450,
+          page: 'https://soundcloud.com/castlebeat/moonlight'
+        }
+      }]
+    }]
+  });
+  const result = await resolver.search({
+    rawQuery: 'Moonlight by Castlebeat',
+    title: 'Moonlight',
+    artist: 'Castlebeat'
+  });
+  assert.equal(result.tracks.length, 1);
+  assert.equal(result.tracks[0].source, 'soundcloud');
+  assert.equal(result.tracks[0].embedProvider, 'SoundCloud');
+  assert.equal(result.tracks[0].embedHeight, 450);
+  assert.match(result.tracks[0].embedUrl, /w\.soundcloud\.com\/player/);
+});
+
+test('accepts a strongly matched official YouTube result with a different video runtime as an alternate', async () => {
+  const { scorePlatformAlternative } = await import('../streaming/matching.js');
+  const match = scorePlatformAlternative(
+    { title: 'Moonlight', artist: 'Castlebeat' },
+    {
+      title: 'CASTLEBEAT - Moonlight (Official Video)',
+      artist: 'Spirit Goth',
+      youtubeVideoId: 'abcdefghijk'
+    }
+  );
+  assert.equal(match.accepted, true);
+  assert.equal(match.version.label, 'YouTube version');
+});
+
+test('rejects a YouTube video with the same title but unrelated artist', async () => {
+  const { scorePlatformAlternative } = await import('../streaming/matching.js');
+  const match = scorePlatformAlternative(
+    { title: 'Moonlight', artist: 'Castlebeat' },
+    { title: 'Moonlight', artist: 'Unrelated Channel', youtubeVideoId: 'abcdefghijk' }
+  );
+  assert.equal(match.accepted, false);
+});
