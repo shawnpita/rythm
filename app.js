@@ -108,6 +108,37 @@ function rows(list,pl){
   return '<div class="row music-result" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<img src="'+esc(t.art)+'" alt="" loading="lazy">':'<div class="cover-fallback" aria-hidden="true">♫</div>')+'<div class="music-result-main" data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.album?' · '+esc(t.album):'')+(t.duration?' · '+clock(t.duration):'')+'</span></div>'+badge+actions+findFull+(t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':'')+'<small class="result-attribution">'+esc(attribution)+'</small>'+(t.page?'<a class="note result-source-link" href="'+esc(/^https?:/.test(t.page)?t.page:'#')+'" target="_blank" rel="noopener">Source details ↗</a>':'')+'</div>';
  }).join(''):'<p class="note">No playable tracks found.</p>';
 }
+function officialEmbedFor(input){
+ const raw=String(input||'').trim();
+ if(!raw)return {error:'Paste a public track or video URL first.'};
+ let url;
+ try{url=new URL(raw)}catch{return {error:'That is not a valid URL.'}}
+ if(url.protocol!=='https:'||url.username||url.password)return {error:'Use a public HTTPS link without embedded credentials.'}
+ const host=url.hostname.toLowerCase().replace(/^www\\./,'');
+ const youtubeHosts=new Set(['youtube.com','m.youtube.com','music.youtube.com','youtu.be','youtube-nocookie.com']);
+ if(youtubeHosts.has(host)){
+  let id='';
+  if(host==='youtu.be')id=url.pathname.split('/').filter(Boolean)[0]||'';
+  else id=url.searchParams.get('v')||url.pathname.match(/^\\/(?:embed|shorts|live)\\/([A-Za-z0-9_-]{11})/)?.[1]||'';
+  if(!/^[A-Za-z0-9_-]{11}$/.test(id))return {error:'Open the actual YouTube video, then paste its watch or share link.'};
+  return {provider:'YouTube',src:'https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1',height:270,note:'Official YouTube player. Full playback depends on the video being available in your region and on YouTube’s own rules.'};
+ }
+ if(host==='soundcloud.com'&&url.pathname.split('/').filter(Boolean).length>=2&&!/^\\/(?:search|discover|you|stream|charts)(?:\\/|$)/.test(url.pathname)){
+  const publicUrl='https://soundcloud.com'+url.pathname.replace(/\\/+$/,'');
+  return {provider:'SoundCloud',src:'https://w.soundcloud.com/player/?'+new URLSearchParams({url:publicUrl,auto_play:'false',visual:'true',show_artwork:'true'}),height:450,note:'Official SoundCloud widget. The track must be public and enabled for embedding; private, blocked or region-limited tracks remain unavailable.'};
+ }
+ if(host==='open.spotify.com'){
+  const match=url.pathname.match(/^\\/(?:embed\\/)?(track|album|playlist|episode|show)\\/([A-Za-z0-9]+)\\/?$/);
+  if(!match)return {error:'Paste a Spotify track, album, playlist or episode link.'};
+  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Official Spotify embed. Playback length and sign-in requirements are controlled by Spotify, your account and your region.'};
+ }
+ if((host==='bandcamp.com'||host.endsWith('.bandcamp.com'))&&/^\\/EmbeddedPlayer\\//.test(url.pathname)){
+  return {provider:'Bandcamp',src:url.href,height:470,note:'Official Bandcamp embedded player. The artist controls which tracks and listening portions are available.'};
+ }
+ if(host==='bandcamp.com'||host.endsWith('.bandcamp.com'))return {error:'For Bandcamp, open Share/Embed on the album and paste the EmbeddedPlayer URL from its iframe code.'};
+ return {error:'Supported official players: YouTube, SoundCloud, Spotify, or a Bandcamp EmbeddedPlayer URL.'};
+}
+
 async function searchEverywhere(query){
  const result=await streamResolver.search(query);
  return {tracks:result.tracks||[],previews:result.previews||[],status:result.status||[]};
@@ -119,7 +150,24 @@ function render(){
  const sharedMusicApi=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
  if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1>Your audio is ready to import</h1><p class="home-copy">Shared audio files are saved locally on this device and are never uploaded.</p><button data-share-import>Import shared audio</button> <a href="#library">Open library</a><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')})}else if(page==='search'){
-  view.innerHTML='<h1>Search full tracks</h1><p class="note">Search Audius, Jamendo, Internet Archive, Openverse and Wikimedia Commons for direct full-length audio. Only strongly matched playable files are marked Full; iTunes is a short-preview fallback.</p><form class="bar"><input name="q" placeholder="Song, artist or genre" required><button>Search music</button></form><div id="sourceStatus" class="provider-status"></div><div id="externalLinks" class="provider-status"></div><div id="res"></div>';
+  view.innerHTML='<h1>Search full tracks</h1><p class="note">Search Audius, Jamendo, Internet Archive, Openverse and Wikimedia Commons for direct full-length audio. Apple previews stay last. For mainstream releases, use an official platform player below when the rights-holder has made a full version available.</p><form class="bar"><input name="q" placeholder="Song, artist or genre" required><button>Search music</button></form><div id="sourceStatus" class="provider-status"></div><div id="externalLinks" class="provider-status"></div><section class="official-source-card"><h2>Play from an official platform</h2><p class="note">Paste a public YouTube, SoundCloud or Spotify link, or a Bandcamp EmbeddedPlayer URL. Playback stays inside that provider’s own player.</p><form id="officialSourceForm" class="bar official-source-form"><input name="sourceUrl" type="url" inputmode="url" placeholder="Paste an official track or video URL" autocomplete="url" required><button type="submit">Open player</button></form><p id="officialSourceStatus" class="note" role="status" aria-live="polite"></p><div id="officialSourcePlayer" class="official-source-player" hidden></div></section><div id="res"></div>';
+  const officialForm=view.querySelector('#officialSourceForm');
+  officialForm.onsubmit=e=>{
+   e.preventDefault();
+   const input=officialForm.elements.sourceUrl;
+   const status=$('#officialSourceStatus'),mount=$('#officialSourcePlayer');
+   const result=officialEmbedFor(input.value);
+   mount.replaceChildren();mount.hidden=true;
+   if(result.error){status.textContent=result.error;return}
+   audio.pause();
+   const heading=document.createElement('strong');heading.className='official-source-heading';heading.textContent='Official player · '+result.provider;
+   const note=document.createElement('p');note.className='note';note.textContent=result.note;
+   const frame=document.createElement('iframe');frame.title=result.provider+' official music player';frame.src=result.src;
+   frame.loading='lazy';frame.referrerPolicy='strict-origin-when-cross-origin';
+   frame.allow='autoplay; encrypted-media; picture-in-picture; web-share';frame.allowFullscreen=true;
+   frame.style.height=result.height+'px';
+   mount.append(heading,frame,note);mount.hidden=false;status.textContent='Player loaded. Playback is provided directly by '+result.provider+'.';
+  };
   view.querySelector('form').onsubmit=async e=>{
    e.preventDefault();const query=e.target.q.value.trim();if(!query)return;
    const id=++renderId;lists=[];$('#res').innerHTML='<p class="note">Searching music catalogues…</p>';
@@ -133,7 +181,10 @@ function render(){
     ['Openverse','https://openverse.org/search/?q='],
     ['Wikimedia Commons','https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=audio&search='],
     ['Bandcamp','https://bandcamp.com/search?q='],
-    ['SoundCloud','https://soundcloud.com/search/sounds?q=']
+    ['SoundCloud','https://soundcloud.com/search/sounds?q='],
+    ['YouTube','https://www.youtube.com/results?search_query='],
+    ['YouTube Music','https://music.youtube.com/search?q='],
+    ['Spotify','https://open.spotify.com/search/']
    ].map(([name,url])=>'<a href="'+url+encodeURIComponent(query)+'" target="_blank" rel="noopener">'+name+' ↗</a>').join(' · ')+'</div>';
    const fullMarkup=result.tracks.length?rows(result.tracks):'<p class="note">No verified full-length stream was found in the free catalogues for this exact recording.</p>';
    const previewMarkup=result.previews.length?'<section class="preview-results"><h2>Preview fallback</h2><p class="note">These are short previews, not complete songs.</p>'+rows(result.previews)+'</section>':'';
