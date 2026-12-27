@@ -234,9 +234,8 @@
         </div>
       </footer>
     </aside>
-  </div>
 
-  <!-- Expanded Now Playing Screen (direct child of body so backdrop-filter never clips position:fixed) -->
+  <!-- Expanded Now Playing Screen — constrained to the Rythm app window -->
   <section id="nowPlaying" class="now-playing" hidden aria-label="Now playing">
     <div class="np-ambient-bg" aria-hidden="true"></div>
     <div id="npPager" class="np-pager">
@@ -352,30 +351,8 @@
           </button>
         </div>
 
-        <div class="cassette-stage">
-          <div id="cassetteDeck" class="cassette-deck" role="img" aria-label="3D cassette tape for current song">
-            <div class="cassette-shell">
-              <div class="cassette-label">
-                <div id="cassetteArt" class="cassette-label-art"></div>
-                <div class="cassette-label-shade"></div>
-                <div class="cassette-label-top">
-                  <span class="cassette-side">SIDE A</span>
-                  <span id="cassetteDur" class="cassette-dur">0:00</span>
-                </div>
-                <div class="cassette-label-meta">
-                  <strong id="cassetteTitle">Nothing playing</strong>
-                  <span id="cassetteArtist">Rythm Tape</span>
-                </div>
-              </div>
-              <div class="cassette-window">
-                <div class="cassette-reel reel-left"><span class="reel-hub"></span></div>
-                <div class="cassette-tape-bridge"></div>
-                <div class="cassette-reel reel-right"><span class="reel-hub"></span></div>
-              </div>
-              <div class="cassette-screws" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-              <div class="cassette-chin" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-            </div>
-          </div>
+        <div id="cassetteStage" class="cassette-stage cassette-stage-3d" aria-label="Three-dimensional cassette carousel showing the current song between previous and next tracks in the queue">
+          <canvas id="cassetteThreeCanvas" class="cassette-three-canvas" role="img" aria-label="Interactive three-dimensional cassette deck. Drag to rotate and select a cassette to play that queued track."></canvas>
         </div>
 
         <div class="cassette-lyrics-wrap">
@@ -391,6 +368,7 @@
       <button type="button" class="np-dot" data-np-page="1" aria-label="Cassette and lyrics view"></button>
     </div>
   </section>
+  </div>
 
   <aside id="queue" hidden aria-label="Playback queue" aria-hidden="true">
     <button class="queue-backdrop" type="button" data-queue-close aria-label="Close queue"></button>
