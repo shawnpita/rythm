@@ -4,6 +4,23 @@ let lastMusicBrainzRequest = 0;
 let musicBrainzQueue = Promise.resolve();
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+let youtubeVisitorPromise;
+
+async function getYoutubeVisitorId() {
+  if (!youtubeVisitorPromise) youtubeVisitorPromise = (async () => {
+    try {
+      const response = await fetch('https://music.youtube.com/', {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' }
+      });
+      if (!response.ok) return '';
+      const html = await response.text();
+      const match = html.match(/ytcfg\\.set\\s*\\(\\s*(\\{[\\s\\S]*?\\})\\s*\\)\\s*;/);
+      if (!match) return '';
+      return String(JSON.parse(match[1]).VISITOR_DATA || '');
+    } catch { return ''; }
+  })();
+  return youtubeVisitorPromise;
+}
 
 export class MusicBrainzRateLimiter extends DurableObject {
   constructor(ctx, env) {
@@ -257,6 +274,7 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
 async function searchYoutubeMusic(query, limit = 18) {
   const endpoint = 'https://music.youtube.com/youtubei/v1/search?alt=json';
   const version = '1.' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.01.00';
+  const visitorId = await getYoutubeVisitorId();
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -264,7 +282,8 @@ async function searchYoutubeMusic(query, limit = 18) {
       'Content-Type': 'application/json',
       'Origin': 'https://music.youtube.com',
       'Referer': 'https://music.youtube.com/',
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+      ...(visitorId ? { 'X-Goog-Visitor-Id': visitorId } : {})
     },
     body: JSON.stringify({
       context: {
