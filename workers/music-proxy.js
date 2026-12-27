@@ -201,6 +201,7 @@ function makeCors(origin, env) {
     'Access-Control-Allow-Origin': permitted ? origin : 'null',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Expose-Headers': 'Content-Type, Content-Length, Content-Disposition, X-Rythm-Download-Source',
     'Vary': 'Origin'
   };
 }
@@ -724,6 +725,184 @@ async function searchOfficialYouTube(query, env, limit = 15) {
   }).filter(item => item.isAvailable && item.durationMs >= 30_000);
 }
 
+async function downloadJson(url, timeout = 8000) {
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(timeout),
+    cache: 'no-store'
+  });
+  if (!response.ok) throw new Error('Provider metadata request failed (' + response.status + ').');
+  return response.json();
+}
+
+function permittedArchiveLicense(value = '') {
+  const license = String(value || '').toLowerCase();
+  if (license.includes('publicdomain/zero/') || license.includes('publicdomain/mark/')) return true;
+  return /creativecommons\.org\/licenses\/by(-sa)?\/[0-9]/.test(license);
+}
+
+function permittedCommonsLicense(metadata = {}) {
+  const shortName = String(metadata.LicenseShortName?.value || '').toLowerCase();
+  const licenseUrl = String(metadata.LicenseUrl?.value || '').toLowerCase();
+  if (/non.?commercial|\bby[- ]?nc\b|\bby[- ]?nd\b|no derivatives/.test(shortName + ' ' + licenseUrl)) return false;
+  return /creativecommons\.org\/licenses\/(by|by-sa)\//.test(licenseUrl) ||
+    /publicdomain\/(zero|mark)\//.test(licenseUrl) ||
+    /\bcc\s*by(?:-sa)?\b|\bcc0\b|public domain/.test(shortName);
+}
+
+function safeDownloadFilename(value) {
+  const clean = String(value || 'Rythm audio')
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+  return clean || 'Rythm audio';
+}
+
+function encodeDispositionFilename(value) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+}
+
+async function resolveAuthorisedDownload(source, id, file, env) {
+  let target = '';
+  let filename = '';
+
+  if (source === 'audius') {
+    if (!/^[A-Za-z0-9_-]{1,120}$/.test(id)) throw new Error('Invalid Audius track ID.');
+    const appName = encodeURIComponent(env.AUDIUS_APP_NAME || 'Rythm');
+    const metadataUrl = 'https://api.audius.co/v1/tracks/' + encodeURIComponent(id) + '?app_name=' + appName;
+    const metadata = await downloadJson(metadataUrl);
+    const track = Array.isArray(metadata.data) ? metadata.data[0] : metadata.data;
+    if (!track || track.is_downloadable !== true || track.is_download_gated === true || track.access?.download === false) {
+      throw new Error('The uploader has not enabled downloads for this Audius track.');
+    }
+    target = 'https://api.audius.co/v1/tracks/' + encodeURIComponent(id) + '/download?app_name=' + appName;
+    filename = safeDownloadFilename((track.user?.name ? track.user.name + ' - ' : '') + (track.title || 'Audius track')) + '.mp3';
+  } else if (source === 'jamendo') {
+    if (!/^\d{1,20}$/.test(id)) throw new Error('Invalid Jamendo track ID.');
+    if (!env.JAMENDO_CLIENT_ID) throw new Error('Jamendo downloads are not configured on Rythm.');
+    const metadataUrl = new URL('https://api.jamendo.com/v3.0/tracks/');
+    metadataUrl.search = new URLSearchParams({
+      client_id: env.JAMENDO_CLIENT_ID,
+      id,
+      format: 'json',
+      audioformat: 'mp32',
+      include: 'licenses musicinfo stats'
+    }).toString();
+    const metadata = await downloadJson(metadataUrl);
+    const track = metadata.results?.[0];
+    if (!track || track.audiodownload_allowed !== true || !track.audiodownload) {
+      throw new Error('The Jamendo artist has not authorised downloading this track.');
+    }
+    target = String(track.audiodownload);
+    filename = safeDownloadFilename((track.artist_name ? track.artist_name + ' - ' : '') + (track.name || 'Jamendo track')) + '.mp3';
+  } else if (source === 'archive') {
+    if (!/^[A-Za-z0-9._-]{1,200}$/.test(id) || !file || file.length > 240 ||
+        file.includes('..') || file.startsWith('/') || file.includes('\\')) {
+      throw new Error('Invalid Internet Archive file reference.');
+    }
+    const metadata = await downloadJson('https://archive.org/metadata/' + encodeURIComponent(id), 12000);
+    const license = metadata.metadata?.licenseurl || '';
+    if (!permittedArchiveLicense(license)) throw new Error('This Internet Archive item does not have a supported download licence.');
+    const entry = (metadata.files || []).find(item => String(item.name || '') === file);
+    if (!entry || !/\.(mp3|ogg|oga|flac|wav|m4a|aac)$/i.test(file) || entry.source === 'metadata') {
+      throw new Error('The selected Internet Archive audio file is no longer available.');
+    }
+    const size = Number(entry.size) || 0;
+    if (size > 150 * 1024 * 1024) throw new Error('This file exceeds Rythm’s 150 MB import limit.');
+    const path = file.split('/').map(part => encodeURIComponent(part)).join('/');
+    target = 'https://archive.org/download/' + encodeURIComponent(id) + '/' + path;
+    filename = safeDownloadFilename((metadata.metadata?.creator ? metadata.metadata.creator + ' - ' : '') + (metadata.metadata?.title || file));
+    if (!/\.[a-z0-9]{2,5}$/i.test(filename)) filename += '.' + file.split('.').pop();
+  } else if (source === 'openverse') {
+    if (!/^[0-9a-f-]{32,36}$/i.test(id)) throw new Error('Invalid Openverse audio ID.');
+    const metadata = await downloadJson('https://api.openverse.org/v1/audio/' + encodeURIComponent(id) + '/', 9000);
+    const licence = String(metadata.license || '').toLowerCase();
+    if (!['by', 'by-sa', 'cc0', 'pdm'].includes(licence) || metadata.mature === true) {
+      throw new Error('This Openverse result is not eligible for an in-app download.');
+    }
+    if (Number(metadata.filesize) > 150 * 1024 * 1024) throw new Error('This file exceeds Rythm’s 150 MB import limit.');
+    target = String(metadata.url || '');
+    filename = safeDownloadFilename(metadata.title || 'Openverse audio') + '.' + String(metadata.filetype || 'mp3').replace(/^\./, '');
+  } else if (source === 'wikimedia') {
+    if (!/^\d{1,18}$/.test(id)) throw new Error('Invalid Wikimedia file ID.');
+    const query = new URLSearchParams({
+      action: 'query',
+      format: 'json',
+      pageids: id,
+      prop: 'imageinfo',
+      iiprop: 'url|extmetadata|mime|size'
+    });
+    const metadata = await downloadJson('https://commons.wikimedia.org/w/api.php?' + query, 9000);
+    const page = metadata.query?.pages?.[id];
+    const info = page?.imageinfo?.[0];
+    if (!info || !String(info.mime || '').startsWith('audio/') || !permittedCommonsLicense(info.extmetadata || {})) {
+      throw new Error('This Wikimedia file is not a permitted downloadable audio recording.');
+    }
+    if (Number(info.size) > 150 * 1024 * 1024) throw new Error('This file exceeds Rythm’s 150 MB import limit.');
+    target = String(info.url || '');
+    filename = safeDownloadFilename(page.title?.replace(/^File:/, '') || 'Wikimedia audio');
+  } else {
+    throw new Error('This catalogue does not provide an authorised direct download.');
+  }
+
+  let parsed;
+  try { parsed = new URL(target); } catch { throw new Error('The provider did not return a valid download address.'); }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) {
+    throw new Error('The provider returned an unsafe download address.');
+  }
+  return { url: parsed.href, filename };
+}
+
+async function streamAuthorisedDownload(request, env, cors) {
+  const url = new URL(request.url);
+  const source = String(url.searchParams.get('source') || '').toLowerCase();
+  const id = String(url.searchParams.get('id') || '');
+  const file = String(url.searchParams.get('file') || '');
+  if (!id || id.length > 260) return json({ error: 'A valid provider track ID is required.' }, 400, cors);
+  try {
+    const resolved = await resolveAuthorisedDownload(source, id, file, env);
+    const upstream = await fetch(resolved.url, {
+      headers: { Accept: 'audio/*, application/octet-stream;q=0.9, */*;q=0.5' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(60000),
+      cache: 'no-store'
+    });
+    if (!upstream.ok || !upstream.body) {
+      return json({ error: 'The authorised provider download failed (' + upstream.status + ').' }, 502, cors, { 'Cache-Control': 'no-store' });
+    }
+    let finalUrl;
+    try { finalUrl = new URL(upstream.url || resolved.url); } catch {}
+    if (!finalUrl || finalUrl.protocol !== 'https:' || finalUrl.username || finalUrl.password) {
+      return json({ error: 'The provider redirected to an invalid download host.' }, 502, cors, { 'Cache-Control': 'no-store' });
+    }
+    const length = Number(upstream.headers.get('Content-Length')) || 0;
+    if (length > 150 * 1024 * 1024) {
+      return json({ error: 'This file exceeds Rythm’s 150 MB import limit.' }, 413, cors, { 'Cache-Control': 'no-store' });
+    }
+    const upstreamType = String(upstream.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+    if (upstreamType && !upstreamType.startsWith('audio/') &&
+        !['application/octet-stream', 'binary/octet-stream', 'application/ogg'].includes(upstreamType)) {
+      return json({ error: 'The provider response was not an audio file.' }, 415, cors, { 'Cache-Control': 'no-store' });
+    }
+    const disposition = 'attachment; filename="' + resolved.filename.replace(/["\\]/g, '_') +
+      '"; filename*=UTF-8\'\'' + encodeDispositionFilename(resolved.filename);
+    const headers = new Headers({
+      ...cors,
+      'Content-Type': upstreamType || 'application/octet-stream',
+      'Content-Disposition': disposition,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Rythm-Download-Source': source
+    });
+    if (length) headers.set('Content-Length', String(length));
+    return new Response(upstream.body, { status: 200, headers });
+  } catch (error) {
+    return json({ error: error?.message || 'Rythm could not resolve this provider-authorised download.' }, 422, cors, { 'Cache-Control': 'no-store' });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -731,6 +910,13 @@ export default {
     const cors = makeCors(origin, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, cors);
+
+    if (url.pathname === '/download') {
+      if (!origin || cors['Access-Control-Allow-Origin'] === 'null') {
+        return json({ error: 'This Rythm origin is not allowed to download into the Library.' }, 403, cors);
+      }
+      return streamAuthorisedDownload(request, env, cors);
+    }
 
     if (url.pathname === '/health') {
       return json({
