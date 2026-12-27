@@ -314,7 +314,19 @@
         </div>
       </div>
 
-      <!-- Blended Lyrics Stage (Desktop: Right-side search bar -> tall ambient lyrics | Mobile: Integrated on Cassette page) -->
+      <!-- Center CD stage and the shared lyrics panel: desktop columns / mobile swipe page 2 -->
+      <section class="np-disc-page" id="npDiscPage" aria-label="Album disc and lyrics">
+        <div class="np-disc-stage">
+          <div class="cd-cover np-now-playing-cd" id="npCdCover" role="img" aria-label="Current song compact disc">
+            <img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">
+            <img class="cd-disc-art np-now-playing-cd-disc" id="npCdDiscArt" src="" alt="" draggable="false" referrerpolicy="no-referrer">
+            <img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">
+            <span class="cd-sheen" aria-hidden="true"></span>
+          </div>
+          <span class="np-disc-caption">NOW SPINNING</span>
+        </div>
+
+      <!-- Lyrics share the same panel on desktop and sit below the disc on mobile. -->
       <section class="np-lyrics" id="npLyricsCard">
         <div class="np-lyrics-bar">
           <form id="lyricsQuickSearch" class="np-lyrics-search-bar" role="search" aria-label="Search lyrics">
@@ -343,6 +355,7 @@
           </form>
           <div id="lyricsLines" class="lyrics-lines"></div>
         </div>
+      </section>
       </section>
     </div>
   </section>
