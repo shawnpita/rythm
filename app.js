@@ -506,7 +506,7 @@ async function resolveAudioSourceForDeck(track){
  return track.url?{src:track.url,isBlob:false,isHls:track.isHls===true}:null;
 }
 async function startMixBlendCrossfade(fadeSeconds){
- if(!deckB||crossfadeInProgress||!mixBlendEnabled)return;
+ if(!deckB||crossfadeInProgress||!mixBlendEnabled||cur()?.isHls||hlsController)return;
  const nextIdx=getNextQueueIndex();
  if(nextIdx<0||nextIdx===lib.index)return;
  const nextTrack=lib.queue[nextIdx];
@@ -520,7 +520,7 @@ async function startMixBlendCrossfade(fadeSeconds){
   crossfadeSrc=resolved.src;crossfadeTargetIsHls=resolved.isHls;
   deckB.src=resolved.src;deckB.currentTime=0;deckB.volume=0;deckB.muted=audio.muted;
   await deckB.play();
-  const totalMs=Math.max(1500,fadeSeconds*1000),startAt=Date.now(),baseVol=lib.volume;
+  const totalMs=Math.max(400,fadeSeconds*1000),startAt=Date.now(),baseVol=lib.volume;
   crossfadeTimer=setInterval(()=>{
    const ratio=Math.min(1,(Date.now()-startAt)/totalMs);
    const fadeOut=Math.cos(ratio*Math.PI*0.5)*baseVol;
@@ -557,7 +557,7 @@ async function startMixBlendCrossfade(fadeSeconds){
     if(swapped)syncMediaSession({track:swapped,playbackState:'playing',duration:swapped.duration||0,currentTime:handoffTime,forceMetadata:true,forcePosition:true});
     paint();save();loadLyricsForCurrentTrack(swapped,{allowAutoFetch:autoLyricsEnabled});
    }
-  },60);
+  },30);
  }catch{cancelCrossfade()}
 }
 function updateNpArtworkBackdrop(art=''){
