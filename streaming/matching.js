@@ -2,6 +2,24 @@ const DIACRITICS = /\p{Diacritic}/gu;
 const REMASTERED = /\s*[[(]\s*(?:\d{4}\s+)?(?:remaster(?:ed)?|deluxe edition|explicit version|radio edit)\s*[)\]]/gi;
 const FEATURING = /\b(?:feat(?:uring)?|ft)\.?\s+/gi;
 
+export function parseMusicQuery(value = '') {
+  const rawQuery = String(value || '').trim().replace(/\\s+/g, ' ');
+  const byMatch = rawQuery.match(/^(.+?)\\s+(?:by|from)\\s+(.+)$/i);
+  if (byMatch) {
+    return {
+      rawQuery,
+      title: byMatch[1].trim().replace(/^['“”]|['“”]$/g, ''),
+      artist: byMatch[2].trim().replace(/^['“”]|['“”]$/g, ''),
+      album: ''
+    };
+  }
+  const labelledTitle = rawQuery.match(/\\btitle\\s*:\\s*([^,;]+).*?\\bartist\\s*:\\s*([^,;]+)/i);
+  if (labelledTitle) return { rawQuery, title: labelledTitle[1].trim(), artist: labelledTitle[2].trim(), album: '' };
+  const labelledArtist = rawQuery.match(/\\bartist\\s*:\\s*([^,;]+).*?\\btitle\\s*:\\s*([^,;]+)/i);
+  if (labelledArtist) return { rawQuery, title: labelledArtist[2].trim(), artist: labelledArtist[1].trim(), album: '' };
+  return { rawQuery, title: rawQuery, artist: '', album: '' };
+}
+
 export function normalizeMusicText(value = '') {
   return String(value)
     .normalize('NFKD')
@@ -46,7 +64,7 @@ export function scoreCandidate(recording, candidate, options = {}) {
     (Number(candidate.duration) ? Math.round(Number(candidate.duration) * 1000) : 0);
   const durationKnown = expectedDuration > 0 && actualDuration > 0;
   const durationDeltaMs = durationKnown ? Math.abs(expectedDuration - actualDuration) : null;
-  const durationToleranceMs = durationKnown ? 3000 : 8000;
+  const durationToleranceMs = durationKnown ? (options.durationToleranceMs ?? 3000) : 8000;
   const durationMatch = durationKnown ? durationDeltaMs <= durationToleranceMs : false;
   const isPreview = candidate.isPreview === true || candidate.preview === true;
 
