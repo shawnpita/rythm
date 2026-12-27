@@ -316,6 +316,80 @@ async function searchYoutubeMusic(query, limit = 18) {
   return parseYoutubeMusicSearch(payload, limit);
 }
 
+
+function parseIsoDuration(value = '') {
+  const match = String(value).match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
+  if (!match) return 0;
+  return (Number(match[1] || 0) * 3600) +
+    (Number(match[2] || 0) * 60) +
+    Number(match[3] || 0);
+}
+
+async function searchOfficialYouTube(query, env, limit = 15) {
+  if (!env.YOUTUBE_API_KEY) throw new Error('Official YouTube catalogue search is not configured.');
+
+  const searchUrl = new URL('https://www.googleapis.com/youtube/v3/search');
+  searchUrl.search = new URLSearchParams({
+    part: 'snippet',
+    type: 'video',
+    q: query,
+    maxResults: String(Math.max(5, Math.min(20, Number(limit) || 15))),
+    videoEmbeddable: 'true',
+    safeSearch: 'moderate',
+    key: env.YOUTUBE_API_KEY
+  }).toString();
+
+  const searchResponse = await fetch(searchUrl, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(4500)
+  });
+  if (!searchResponse.ok) {
+    const body = await searchResponse.text().catch(() => '');
+    throw new Error('YouTube search failed (' + searchResponse.status + '): ' + body.slice(0, 160));
+  }
+
+  const searchData = await searchResponse.json();
+  const items = (searchData.items || []).filter(item => /^[A-Za-z0-9_-]{11}$/.test(item.id?.videoId || ''));
+  if (!items.length) return [];
+
+  const ids = items.map(item => item.id.videoId);
+  const detailUrl = new URL('https://www.googleapis.com/youtube/v3/videos');
+  detailUrl.search = new URLSearchParams({
+    part: 'contentDetails,status',
+    id: ids.join(','),
+    key: env.YOUTUBE_API_KEY
+  }).toString();
+
+  const detailResponse = await fetch(detailUrl, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(4500)
+  });
+  if (!detailResponse.ok) throw new Error('YouTube video details failed (' + detailResponse.status + ')');
+  const detailData = await detailResponse.json();
+  const details = new Map((detailData.items || []).map(item => [item.id, item]));
+
+  return items.map(item => {
+    const id = item.id.videoId;
+    const detail = details.get(id);
+    const snippet = item.snippet || {};
+    const duration = parseIsoDuration(detail?.contentDetails?.duration || '');
+    const thumbnails = snippet.thumbnails || {};
+    const image = thumbnails.maxres || thumbnails.standard || thumbnails.high || thumbnails.medium || thumbnails.default;
+    return {
+      videoId: id,
+      title: snippet.title || '',
+      artist: snippet.channelTitle || '',
+      album: '',
+      description: String(snippet.description || '').slice(0, 500),
+      duration,
+      durationMs: duration ? duration * 1000 : null,
+      art: image?.url || '',
+      isAvailable: detail?.status?.embeddable === true &&
+        (!detail?.status?.privacyStatus || detail.status.privacyStatus === 'public')
+    };
+  }).filter(item => item.isAvailable && item.durationMs >= 30_000);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -330,7 +404,8 @@ export default {
         musicbrainz_global_rate_limiter: Boolean(env.MUSICBRAINZ_RATE_LIMITER),
         jamendo: Boolean(env.JAMENDO_CLIENT_ID),
         listenbrainz: Boolean(env.LISTENBRAINZ_USER_TOKEN),
-        youtube_music_search: true
+        youtube_music_search: true,
+        youtube_data_api: Boolean(env.YOUTUBE_API_KEY)
       }, 200, cors, { 'Cache-Control': 'no-store' });
     }
 
@@ -374,6 +449,27 @@ export default {
       return copyCors(response, cors, 'public, max-age=86400');
     }
 
+
+
+    if (url.pathname === '/youtube/search') {
+      const query = String(url.searchParams.get('q') || '').trim();
+      const limit = Math.max(5, Math.min(20, Number(url.searchParams.get('limit')) || 15));
+      if (!query) return json({ results: [] }, 200, cors);
+      if (query.length > 200) return json({ error: 'Search query is too long.' }, 400, cors);
+      if (!env.YOUTUBE_API_KEY) return json({ error: 'Official YouTube catalogue search is not configured.' }, 503, cors);
+
+      const cacheKey = new URL('https://rythm-search-cache.invalid/youtube/search');
+      cacheKey.searchParams.set('q', query.toLowerCase());
+      cacheKey.searchParams.set('limit', String(limit));
+      try {
+        const cached = await cachedUpstream(cacheKey, 21600, async () =>
+          json({ results: await searchOfficialYouTube(query, env, limit) }, 200, cors)
+        );
+        return copyCors(cached, cors, 'public, max-age=21600');
+      } catch (error) {
+        return json({ error: 'Official YouTube catalogue search is temporarily unavailable.' }, 502, cors);
+      }
+    }
 
     if (url.pathname === '/youtube-music/search') {
       const query = String(url.searchParams.get('q') || '').trim();
