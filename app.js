@@ -5,15 +5,35 @@ import {createStreamProviders,previewProvider} from './streaming/providers.js';
 import {lookupRecording} from './identity/recording-lookup.js';
 import {getAppleMusicKit,authorizeAppleMusic,searchAppleMusicTracks,playAppleMusicTrack,pauseAppleMusic,resumeAppleMusic,seekAppleMusic,setAppleMusicVolume,getAppleMusicSnapshot,isAppleMusicPlaying,stopAppleMusic} from './streaming/apple-music.js';
 import {THEME_STORAGE_KEY,GLASS_STORAGE_KEY,normalizeThemeMode,normalizeGlassMode,resolveEffectiveTheme,getNextThemeMode,getPlaylistCoverArt,formatRank,deriveTopArtists,safeCssUrl,formatThemeLabel} from './theme.js';
+import {AUTO_LYRICS_STORAGE_KEY,isSupportedAudioFile,inferAudioMimeType,buildLyricsLines,fetchLyricsForTrack,findActiveLyricIndex} from './lyrics.js';
 const $=s=>document.querySelector(s), audio=$('#audio'), view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 try { ['rythm.jamendoClientId','rythm.listenbrainzUser','rythm.proxyBaseUrl'].forEach(key=>localStorage.removeItem(key)); } catch {}
 const themeMedia=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
 let currentThemeMode=normalizeThemeMode((()=>{try{return localStorage.getItem(THEME_STORAGE_KEY)||'dark'}catch{return 'dark'}})());
 let currentGlassMode=normalizeGlassMode((()=>{try{return localStorage.getItem(GLASS_STORAGE_KEY)}catch{return 'full'}})());
+let autoLyricsEnabled=(()=>{try{return localStorage.getItem(AUTO_LYRICS_STORAGE_KEY)==='1'}catch{return false}})();
 let settingsTab='appearance';
 let lastTrendingTracks=[];
 let showAllTrending=false;
+let activeDiscoverHandlers=null;
+const AUDIO_ACCEPT='audio/*,.mp3,.m4a,.m4b,.aac,.wav,.flac,.ogg,.oga,.opus,.webm,.aiff,.aif,.caf,.alac,.amr,.wma,.mp4';
+let currentLyrics={trackId:'',record:null,lines:[],isSynced:false,isEstimated:false,activeIndex:-1,loading:false};
+let lyricsAutoScrollPausedUntil=0,lyricsReqSeq=0;
+const DISCOVER_GENRES=[
+ {name:'Pop',query:'Pop',c1:'#ff3d7f',c2:'#8a2be2',tag:'Chart hits & hooks'},
+ {name:'Hip-Hop / Rap',query:'Hip-Hop/Rap',c1:'#f97316',c2:'#dc2626',tag:'Bars, beats & flow'},
+ {name:'Electronic',query:'Electronic',c1:'#06b6d4',c2:'#2563eb',tag:'House, synth & club'},
+ {name:'Afrobeats',query:'Afrobeats',c1:'#f59e0b',c2:'#15803d',tag:'Global rhythm wave'},
+ {name:'R&B / Soul',query:'R&B/Soul',c1:'#ec4899',c2:'#6d28d9',tag:'Velvet late nights'},
+ {name:'Chill',query:'Chill',c1:'#14b8a6',c2:'#0f766e',tag:'Soft & dreamy'},
+ {name:'Lo-Fi',query:'Lo-Fi',c1:'#8b5cf6',c2:'#312e81',tag:'Focus & study beats'},
+ {name:'Rock',query:'Rock',c1:'#ef4444',c2:'#7f1d1d',tag:'Guitars & anthems'},
+ {name:'Jazz',query:'Jazz',c1:'#eab308',c2:'#78350f',tag:'Warm brass & keys'},
+ {name:'Indie',query:'Indie',c1:'#6366f1',c2:'#4338ca',tag:'Alternative gems'},
+ {name:'Reggae',query:'Reggae',c1:'#22c55e',c2:'#ca8a04',tag:'Sun-soaked grooves'},
+ {name:'Classical',query:'Classical',c1:'#64748b',c2:'#1e293b',tag:'Timeless orchestral'}
+];
 function applyTheme(mode=currentThemeMode,glass=currentGlassMode,persist=false){
  currentThemeMode=normalizeThemeMode(mode);
  currentGlassMode=normalizeGlassMode(glass);
@@ -96,7 +116,7 @@ const hasRythmPlayback=t=>!!(t&&(t.source==='apple-musickit'||t.source==='local'
 let activeCandidateIndex=0,activeTrackId='';
 let activeAppleTrackId='',appleMuted=false,appleProgressTimer=null,appleWasPlaying=false,appleLastPosition=0,appleEndHandledId='',hlsController=null,hlsLibraryPromise=null;
 function stopAppleProgressTimer(){if(appleProgressTimer){clearInterval(appleProgressTimer);appleProgressTimer=null}}
-function syncAppleProgress(){
+ function syncAppleProgress(){
  if(cur()?.source!=='apple-musickit'){stopAppleProgressTimer();return}
  const state=getAppleMusicSnapshot(),time=state.currentTime,duration=state.duration;
  if(appleWasPlaying&&!state.isPlaying&&duration>0&&appleLastPosition>=duration-1.4&&appleEndHandledId!==cur()?.id){
@@ -105,6 +125,7 @@ function syncAppleProgress(){
  appleWasPlaying=state.isPlaying;appleLastPosition=time;
  lib.pos=time;$('#now').textContent=$('#npNow').textContent=clock(time);$('#dur').textContent=$('#npDur').textContent=clock(duration);
  $('#seek').value=$('#npSeek').value=duration?Math.max(0,Math.min(1000,time/duration*1000)):0;
+ syncActiveLyric(time);
  if('mediaSession'in navigator)try{navigator.mediaSession.playbackState=state.isPlaying?'playing':'paused'}catch{}
  paint();
 }
@@ -152,7 +173,9 @@ async function load(play=true,at=0,candidateIndex=0){
  if(t.source==='local'){
   const f=await tx('files','readonly',s=>s.get(t.id));if(id!==loadId)return;
   if(!f){audio.pause();audio.removeAttribute('src');return toast('That file is no longer stored here')}
-  if(blobUrl)URL.revokeObjectURL(blobUrl);src=blobUrl=URL.createObjectURL(f);
+  if(blobUrl)URL.revokeObjectURL(blobUrl);
+  const typed=f.type&&f.type.startsWith('audio/')?f:new Blob([f],{type:inferAudioMimeType(f)});
+  src=blobUrl=URL.createObjectURL(typed);
  }else if(Array.isArray(t.streamCandidates)&&t.streamCandidates.length){
   const candidates=t.streamCandidates.filter(item=>item.streamUrl);
   if(!candidates.length)return toast('No playable stream URL was returned.');
@@ -170,7 +193,116 @@ async function load(play=true,at=0,candidateIndex=0){
  if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined'){
   try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album||'',artwork:t.art?[{src:t.art}]:[]});navigator.mediaSession.playbackState=play?'playing':'paused'}catch{}
  }
- paint();save()
+ paint();save();loadLyricsForCurrentTrack(t,{allowAutoFetch:play&&autoLyricsEnabled})
+}
+const lyricsKey=trackId=>'lyrics:'+String(trackId||'');
+function updateLyricsBadge(){
+ const badge=$('#lyricsSyncBadge'),clearBtn=$('#lyricsClearBtn'),srcLabel=$('#lyricsSourceLabel');
+ if(!badge)return;
+ if(currentLyrics.loading){badge.hidden=false;badge.textContent='Searching…';badge.className='lyrics-sync-badge is-loading';return}
+ if(currentLyrics.record&&currentLyrics.lines.length){
+  badge.hidden=false;
+  badge.textContent=currentLyrics.isSynced?'Synced':'Auto-timed';
+  badge.className='lyrics-sync-badge '+(currentLyrics.isSynced?'is-synced':'is-estimated');
+  if(clearBtn)clearBtn.hidden=false;
+  if(srcLabel)srcLabel.textContent=[currentLyrics.record.source,currentLyrics.isSynced?'Synced LRC':'Timing estimated'].filter(Boolean).join(' · ');
+ }else{
+  badge.hidden=true;
+  if(clearBtn)clearBtn.hidden=true;
+  if(srcLabel)srcLabel.textContent='';
+ }
+}
+function renderLyricsPanel(){
+ const mount=$('#lyricsLines');if(!mount)return;
+ updateLyricsBadge();
+ if(currentLyrics.loading){
+  mount.innerHTML='<p class="lyrics-empty">Searching free lyrics sources (LRCLIB, lyrics.ovh)…</p>';
+  return;
+ }
+ if(!currentLyrics.lines.length){
+  const t=cur();
+  mount.innerHTML=t
+   ? '<p class="lyrics-empty">No lyrics saved for this track yet. Tap <strong>Search</strong> above to find synced lyrics using artist &amp; title.</p>'
+   : '<p class="lyrics-empty">Play a song to view or search synced lyrics.</p>';
+  return;
+ }
+ mount.innerHTML=currentLyrics.lines.map((line,i)=>`<button type="button" class="lyric-line ${i===currentLyrics.activeIndex?'active':i<currentLyrics.activeIndex?'past':''}" data-lyric-time="${line.time.toFixed(2)}" data-lyric-idx="${i}">${esc(line.text)}</button>`).join('');
+ syncActiveLyric(currentPlaybackTime(),true);
+}
+function currentPlaybackTime(){
+ return cur()?.source==='apple-musickit'?(getAppleMusicSnapshot()?.currentTime||0):(audio.currentTime||0);
+}
+function syncActiveLyric(time=currentPlaybackTime(),forceScroll=false){
+ if(!currentLyrics.lines.length)return;
+ const next=findActiveLyricIndex(currentLyrics.lines,time);
+ if(!forceScroll&&next===currentLyrics.activeIndex)return;
+ currentLyrics.activeIndex=next;
+ const mount=$('#lyricsLines');if(!mount)return;
+ mount.querySelectorAll('.lyric-line').forEach((el,i)=>{
+  el.classList.toggle('active',i===next);
+  el.classList.toggle('past',next>=0&&i<next);
+ });
+ if(next>=0&&(forceScroll||Date.now()>lyricsAutoScrollPausedUntil)){
+  const activeEl=mount.querySelector(`.lyric-line[data-lyric-idx="${next}"]`);
+  const content=$('#lyricsContent');
+  if(activeEl&&content&&!content.hidden){
+   const top=activeEl.offsetTop-mount.offsetTop-(content.clientHeight*0.36)+(activeEl.offsetHeight/2);
+   content.scrollTo({top:Math.max(0,top),behavior:forceScroll?'auto':'smooth'});
+  }
+ }
+}
+async function loadLyricsForCurrentTrack(t=cur(),{allowAutoFetch=false}={}){
+ const seq=++lyricsReqSeq;
+ if(!t){currentLyrics={trackId:'',record:null,lines:[],isSynced:false,isEstimated:false,activeIndex:-1,loading:false};renderLyricsPanel();return}
+ if(currentLyrics.trackId===t.id&&currentLyrics.record){syncActiveLyric(currentPlaybackTime(),true);return}
+ currentLyrics={trackId:t.id,record:null,lines:[],isSynced:false,isEstimated:false,activeIndex:-1,loading:false};
+ let savedRecord=null;
+ try{savedRecord=await tx('kv','readonly',s=>s.get(lyricsKey(t.id)))}catch{}
+ if(seq!==lyricsReqSeq||cur()?.id!==t.id)return;
+ if(savedRecord&&(savedRecord.syncedLyrics||savedRecord.plainLyrics)){
+  const dur=Number(t.duration)||(isFinite(audio.duration)?audio.duration:0)||Number(savedRecord.duration)||0;
+  const built=buildLyricsLines(savedRecord,dur);
+  currentLyrics={trackId:t.id,record:savedRecord,...built,activeIndex:-1,loading:false};
+  renderLyricsPanel();
+  return;
+ }
+ renderLyricsPanel();
+ if(allowAutoFetch&&navigator.onLine&&t.live!==true){
+  searchAndSaveLyrics(t,{silent:true});
+ }
+}
+async function searchAndSaveLyrics(t=cur(),{overrideArtist='',overrideTitle='',silent=false,openPanel=false}={}){
+ if(!t){if(!silent)toast('Play a song first to search lyrics.');return}
+ if(t.live){if(!silent)toast('Lyrics search is not available for live radio stations.');return}
+ if(!navigator.onLine){if(!silent)toast('You are offline. Connect to search lyrics.');return}
+ if(openPanel){
+  const content=$('#lyricsContent');
+  if(content&&content.hidden){content.hidden=false;document.querySelectorAll('[data-player-lyrics]').forEach(el=>el.setAttribute('aria-expanded','true'))}
+ }
+ const seq=++lyricsReqSeq;
+ currentLyrics={...currentLyrics,trackId:t.id,loading:true};
+ renderLyricsPanel();
+ const duration=Number(t.duration)||(isFinite(audio.duration)&&audio.duration>0?audio.duration:0);
+ const result=await fetchLyricsForTrack({...t,duration},{overrideArtist,overrideTitle});
+ if(seq!==lyricsReqSeq||cur()?.id!==t.id)return;
+ if(!result){
+  currentLyrics={trackId:t.id,record:null,lines:[],isSynced:false,isEstimated:false,activeIndex:-1,loading:false};
+  renderLyricsPanel();
+  if(!silent)toast('No matching lyrics found. Try editing the artist or title.');
+  return;
+ }
+ try{await tx('kv','readwrite',s=>s.put(result,lyricsKey(t.id)))}catch{}
+ const built=buildLyricsLines(result,duration||result.duration||0);
+ currentLyrics={trackId:t.id,record:result,...built,activeIndex:-1,loading:false};
+ renderLyricsPanel();
+ if(!silent)toast(built.isSynced?'Synced lyrics saved for this song!':'Lyrics saved (auto-timed to song length).');
+}
+async function clearSavedLyrics(t=cur()){
+ if(!t)return;
+ try{await tx('kv','readwrite',s=>s.delete(lyricsKey(t.id)))}catch{}
+ currentLyrics={trackId:t.id,record:null,lines:[],isSynced:false,isEstimated:false,activeIndex:-1,loading:false};
+ renderLyricsPanel();
+ toast('Saved lyrics cleared');
 }
 function mix(){const rest=lib.queue.splice(lib.index+1);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}lib.queue.push(...rest)}
 function playList(list,i=0){lib.queue=[...list];lib.index=i;if(lib.shuffle){lib.original=[...list];mix()}load()}
@@ -224,9 +356,11 @@ function paint(){
   }
   $('#npSource').textContent=t.live?'LIVE RADIO':(t.source||'RYTHM PLAYER').toUpperCase();
   $('#seek').disabled=!!t.live;$('#npSeek').disabled=!!t.live;
+  if(currentLyrics.trackId!==t.id)loadLyricsForCurrentTrack(t,{allowAutoFetch:false});
  }else{
   $('#npTitle').textContent='Nothing playing';$('#npArtist').textContent='Choose a song to get started';
   $('#npSource').textContent='RYTHM PLAYER';$('#npArt').style.backgroundImage='';$('#art').style.backgroundImage='';
+  if(currentLyrics.trackId)loadLyricsForCurrentTrack(null);
  }
  const playing=t?.source==='apple-musickit'?(isAppleMusicPlaying()?'Ⅱ':'▶'):(audio.paused?'▶':'Ⅱ');$('#pp').textContent=playing;$('#npPlay').textContent=playing;
  document.querySelectorAll('[data-p=shuffle]').forEach(b=>b.classList.toggle('on',lib.shuffle));
@@ -318,13 +452,109 @@ function render(){
  });
  renderSidebarPlaylists();
  renderTopArtists(lastTrendingTracks);
- if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1 class="page-title">Your audio is ready to import</h1><p class="note">Shared audio files are saved locally on this device and are never uploaded.</p><div class="bar"><button data-share-import class="primary-btn">Import shared audio</button><a href="#library"><button type="button">Open library</button></a></div><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')})}else if(page==='search'){
-  view.innerHTML='<h1 class="page-title">Discover music</h1><p class="note">Search a song by title or artist. Rythm plays direct audio sources in its own player and keeps remixes, covers and alternate edits separate.</p><form class="bar"><input name="q" placeholder="Song title or artist" autocomplete="off" required><button class="primary-btn">Search</button></form><div id="res"></div>';
-  view.querySelector('form').onsubmit=async e=>{
-   e.preventDefault();
-   const query=e.target.q.value.trim();if(!query)return;
+ if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1 class="page-title">Your audio is ready to import</h1><p class="note">Shared audio files are saved locally on this device and are never uploaded.</p><div class="bar"><button data-share-import class="primary-btn">Import shared audio</button><a href="#library"><button type="button">Open library</button></a></div><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')}) }else if(page==='search'){
+  const discoverGenresHtml=DISCOVER_GENRES.map(g=>`<button type="button" class="discover-genre-card" data-discover-query="${esc(g.query)}" style="--g1:${g.c1};--g2:${g.c2}"><strong>${esc(g.name)}</strong><span>${esc(g.tag)}</span><span class="genre-disc-art" aria-hidden="true">♪</span></button>`).join('');
+  view.innerHTML=`<section class="discover-header">
+    <div class="discover-hero-copy">
+     <span class="section-kicker">Explore Rythm</span>
+     <h1 class="page-title discover-title">Discover</h1>
+     <p class="note">Charts, popular genres, rising artists, and direct audio across open catalogues.</p>
+    </div>
+    <form class="bar discover-search-bar" role="search">
+     <input name="q" type="search" placeholder="What do you want to listen to?" autocomplete="off" required aria-label="Search songs, artists, or genres">
+     <button class="primary-btn">Search</button>
+    </form>
+   </section>
+   <div id="res" class="discover-search-results" hidden></div>
+   <div id="discoverShowcase" class="discover-showcase">
+    <section class="discover-top10-section">
+     <div class="shelf-heading">
+      <div><span class="section-kicker">Monthly chart</span><h2>Top 10 Songs of the Month</h2></div>
+      <span class="chart-live-pill">Live feed</span>
+     </div>
+     <div id="discoverTop10" class="discover-top10-list"><p class="note">Loading monthly chart…</p></div>
+    </section>
+    <section class="discover-artists-section">
+     <div class="shelf-heading">
+      <div><span class="section-kicker">Trending voices</span><h2>Top Artists</h2></div>
+      <button type="button" class="text-link-btn" data-nav="radio">Live Radio →</button>
+     </div>
+     <div id="discoverArtists" class="discover-artists-rail"><p class="note">Loading artists…</p></div>
+    </section>
+    <section class="discover-genres-section">
+     <div class="shelf-heading">
+      <div><span class="section-kicker">Browse all</span><h2>Most Popular Genres</h2></div>
+     </div>
+     <div class="discover-genre-grid">${discoverGenresHtml}</div>
+    </section>
+    <section class="discover-spotlight-grid">
+     <button type="button" class="discover-spotlight-card spotlight-radio" data-nav="radio">
+      <span class="section-kicker">24/7 Streams</span>
+      <h3>Live World Radio</h3>
+      <p>Tune into stations from Uganda, East Africa, UK, US, and beyond.</p>
+      <span class="spotlight-cta">Explore stations →</span>
+     </button>
+     <button type="button" class="discover-spotlight-card spotlight-import" data-a="import">
+      <span class="section-kicker">Your Collection</span>
+      <h3>Import Local Music</h3>
+      <p>Add MP3, M4A, FLAC, WAV, or AAC tracks with custom covers and synced lyrics.</p>
+      <span class="spotlight-cta">Add files →</span>
+     </button>
+    </section>
+   </div>`;
+  const renderDiscoverShowcase=tracks=>{
+   const topEl=$('#discoverTop10'),artEl=$('#discoverArtists');
+   if(topEl){
+    const top10=(tracks||[]).slice(0,10);
+    if(top10.length){
+     const l=lists.push({list:top10,pl:null})-1;
+     topEl.innerHTML=top10.map((t,i)=>{
+      const liked=lib.likes.some(x=>x.id===t.id);
+      const thumb=t.art
+       ? `<span class="track-thumb-wrap"><span class="cover-fallback" aria-hidden="true">♫</span><img src="${esc(t.art)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`
+       : `<span class="track-thumb-wrap"><span class="cover-fallback" aria-hidden="true">♫</span></span>`;
+      return `<div class="row discover-rank-card" data-id="${esc(t.id)}" data-l="${l}" data-i="${i}" data-a="play" role="button" tabindex="0"><span class="discover-rank-num">${formatRank(i)}</span>${thumb}<div class="discover-rank-meta"><strong>${esc(t.title)}</strong><span>${esc(t.artist)}${t.duration?' · '+clock(t.duration):''}</span></div><div class="discover-rank-actions"><button type="button" data-a="like" class="${liked?'on':''}" aria-label="${liked?'Unlike':'Like'} ${esc(t.title)}">${liked?'♥':'♡'}</button><button type="button" data-a="add" aria-label="Add ${esc(t.title)} to playlist">+</button></div></div>`;
+     }).join('');
+    }else{
+     topEl.innerHTML='<p class="note">Connect online to load the Top 10 Songs of the Month chart.</p>';
+    }
+   }
+   if(artEl){
+    const pool=[...(tracks||[]),...(lib.recent||[]),...(lib.likes||[])];
+    const artists=deriveTopArtists(pool,8);
+    if(artists.length){
+     artEl.innerHTML=artists.map((entry,idx)=>{
+      const avatar=entry.art
+       ? `<span class="discover-artist-avatar"><span class="artist-thumb-fallback" aria-hidden="true">♪</span><img src="${esc(entry.art)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`
+       : `<span class="discover-artist-avatar"><span class="artist-thumb-fallback" aria-hidden="true">♪</span></span>`;
+      return `<button type="button" class="discover-artist-card" data-discover-query="${esc(entry.artist)}">${avatar}<strong>${esc(entry.artist)}</strong><span>#${idx+1} · Artist</span></button>`;
+     }).join('');
+    }else{
+     artEl.innerHTML='<p class="note">Play or discover tracks to highlight top artists.</p>';
+    }
+   }
+   paint();
+  };
+  const discId=renderId;
+  if(lastTrendingTracks.length){
+   renderDiscoverShowcase(lastTrendingTracks);
+  }else{
+   audius.trending().then(data=>{
+    if(discId!==renderId)return;
+    if(Array.isArray(data)&&data.length){lastTrendingTracks=data;renderTopArtists(data)}
+    renderDiscoverShowcase(data||[]);
+   }).catch(()=>{if(discId===renderId)renderDiscoverShowcase([])});
+  }
+  const runDiscoverSearch=async rawQuery=>{
+   const query=String(rawQuery||'').trim();if(!query)return;
    const id=++renderId;lists=[];
+   const resEl=$('#res'),showcase=$('#discoverShowcase');
+   if(showcase)showcase.hidden=true;
+   if(resEl)resEl.hidden=false;
+   const input=view.querySelector('.discover-search-bar input[name=q]');
+   if(input)input.value=query;
    let searchQuery=query;
+   const clearBar=`<div class="discover-results-head"><h2>Results for “${esc(query)}”</h2><button type="button" class="lyrics-chip-btn" data-discover-clear>← Back to Discover</button></div>`;
    try{
     const submittedUrl=new URL(query);
     const host=submittedUrl.hostname.toLowerCase().replace(/^www\./,'');
@@ -334,17 +564,17 @@ function render(){
       const humanize=value=>value.replace(/[-_]+/g,' ').replace(/\s+/g,' ').trim();
       searchQuery=humanize(parts[1])+' '+humanize(parts[0]);
      }else{
-      $('#res').innerHTML='<p class="note">That is an artist profile, not a specific recording. Search with the song title and artist name. Rythm will only show versions it can play directly in its own player.</p>';
+      resEl.innerHTML=clearBar+'<p class="note">That is an artist profile, not a specific recording. Search with the song title and artist name. Rythm will only show versions it can play directly in its own player.</p>';
       return;
      }
     }else{
-     $('#res').innerHTML='<p class="note">Rythm does not play third-party embedded video or music links. Search using the song title and artist instead.</p>';
+     resEl.innerHTML=clearBar+'<p class="note">Rythm does not play third-party embedded video or music links. Search using the song title and artist instead.</p>';
      return;
     }
    }catch{}
-   $('#res').innerHTML='<p class="note">Searching direct-audio catalogues…</p>';
+   resEl.innerHTML=clearBar+'<p class="note">Searching direct-audio catalogues…</p>';
    let result;
-   try{result=await searchEverywhere(searchQuery)}catch(error){if(id===renderId)$('#res').innerHTML='<p class="note">'+esc(error?.message||'Search failed. Try again.')+'</p>';return}
+   try{result=await searchEverywhere(searchQuery)}catch(error){if(id===renderId)resEl.innerHTML=clearBar+'<p class="note">'+esc(error?.message||'Search failed. Try again.')+'</p>';return}
    if(id!==renderId)return;
    const exactTracks=(result.tracks||[]).filter(hasRythmPlayback);
    const versions=(result.variants||[]).filter(hasRythmPlayback);
@@ -361,7 +591,7 @@ function render(){
    const emptyMarkup=!fullMarkup&&!versionMarkup&&!previewMarkup
     ? '<p class="note">No direct-play source matched this recording in the connected catalogues. Try a different title spelling or search for an alternate version.</p>'
     : '';
-   $('#res').innerHTML=fullMarkup+versionMarkup+previewMarkup+emptyMarkup+'<section id="appleMusicSearch" class="account-players"><h2>Apple Music catalogue</h2><p class="note">Loading catalogue results…</p></section>';
+   resEl.innerHTML=clearBar+fullMarkup+versionMarkup+previewMarkup+emptyMarkup+'<section id="appleMusicSearch" class="account-players"><h2>Apple Music catalogue</h2><p class="note">Loading catalogue results…</p></section>';
    paint();
    try{
     const appleTracks=await searchAppleMusicTracks(searchQuery,{proxyBaseUrl:sharedMusicApi,storefront:'ug'});
@@ -371,12 +601,23 @@ function render(){
       ? '<h2>Apple Music catalogue</h2><p class="note">Full-song playback requires an Apple Music subscription and a one-time browser sign-in. No Apple device is needed.</p>'+rows(appleTracks)
       : '<h2>Apple Music catalogue</h2><p class="note">No matching Apple Music songs were returned.</p>';
     paint();
-   }catch(error){
+   }catch{
     if(id!==renderId)return;
     const target=$('#appleMusicSearch');
     if(target)target.innerHTML='<h2>Apple Music catalogue</h2><p class="note">Not connected yet. Open Providers to finish the MusicKit setup.</p>';
    }
-
+  };
+  view.querySelector('.discover-search-bar').onsubmit=e=>{e.preventDefault();runDiscoverSearch(e.target.q.value)};
+  activeDiscoverHandlers={
+   run:q=>runDiscoverSearch(q),
+   clear:()=>{
+    const resEl=$('#res'),showcase=$('#discoverShowcase');
+    if(resEl){resEl.hidden=true;resEl.innerHTML=''}
+    if(showcase)showcase.hidden=false;
+    const input=view.querySelector('.discover-search-bar input[name=q]');
+    if(input)input.value='';
+    renderDiscoverShowcase(lastTrendingTracks);
+   }
   };
  }
  else if(page==='radio'){view.innerHTML=`<h1 class="page-title">Live radio</h1><form class="bar"><input name="name" placeholder="Station name"><input name="tag" placeholder="Genre or tag"><select name="country" aria-label="Country"><option value="">All countries</option>${['UG','KE','TZ','RW','NG','GH','ZA','US','GB','FR','DE','BR','IN','JP'].map(c=>`<option value="${c}">${new Intl.DisplayNames('en',{type:'region'}).of(c)}</option>`).join('')}</select><button class="primary-btn">Find stations</button></form><div id="res"></div>`;
@@ -415,6 +656,10 @@ function render(){
   const playbackHtml=`
    <section class="settings-card">
     <h2>Playback & audio</h2>
+    <div class="setting-row">
+     <div><strong>Get lyrics when a song plays</strong><small>Automatically search free sources (LRCLIB, lyrics.ovh) for synced lyrics on streamed and local songs using artist &amp; title, then save them with the song.</small></div>
+     <button type="button" role="switch" aria-checked="${autoLyricsEnabled}" class="toggle-switch ${autoLyricsEnabled?'on':''}" data-toggle-auto-lyrics><span>${autoLyricsEnabled?'On':'Off'}</span></button>
+    </div>
     <div class="setting-row">
      <div><strong>Equalizer & amplifier</strong><small>Tune the 9-band EQ, bass boost, and output level for direct streams.</small></div>
      <button type="button" data-open-eq>Open equalizer</button>
@@ -535,28 +780,149 @@ function choose(t){if(isTransientTrack(t))return toast('Apple Music and SoundClo
  d.onclick=async e=>{const v=e.target.closest('button')?.value;if(v===undefined)return;d.onclick=null;d.close();const p=v==='new'?await newList():lib.playlists.find(p=>p.id===v);if(!p)return;if(p.tracks.some(x=>x.id===t.id))return toast('Already in that playlist');p.tracks.push(t);save();renderSidebarPlaylists();if(location.hash.startsWith('#pl/')||location.hash==='#library')render();toast('Added to '+p.name)};d.showModal()}
 function fileExtension(blob,fallback='bin'){const type=(blob.type||'').split(';')[0].toLowerCase();return ({'audio/mpeg':'mp3','audio/mp3':'mp3','audio/mp4':'m4a','audio/aac':'aac','audio/ogg':'ogg','audio/opus':'opus','audio/flac':'flac','audio/wav':'wav','audio/x-wav':'wav','audio/webm':'webm','application/json':'json'})[type]||fallback}
 async function saveFile(blob,name){if(window.showSaveFilePicker){try{const handle=await window.showSaveFilePicker({suggestedName:name});const writable=await handle.createWritable();await writable.write(blob);await writable.close();return true}catch(e){if(e.name==='AbortError')return false}}const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),9000);return true}
-function pickFiles(accept,multiple,done){const i=document.createElement('input');i.type='file';i.accept=accept;i.multiple=multiple;i.onchange=()=>done([...i.files]);i.click()}
-async function addLocal(files){let n=0;for(const f of files.filter(f=>f.type.startsWith('audio/'))){const base=f.name.replace(/\.[^.]+$/,''),[a,...b]=base.split(' - '),id=`local:${f.name}:${f.size}:${f.lastModified}`;if(lib.local.some(t=>t.id===id))continue;
-  try{await tx('files','readwrite',s=>s.put(f,id))}catch{toast('Storage is full');break}lib.local.push({id,source:'local',title:b.join(' - ')||base,artist:b.length?a:'Local file',file:f.name});n++}
- await save();toast(`Added ${n} file${n===1?'':'s'}`);render()}
+function pickFiles(accept,multiple,done){
+ const i=document.createElement('input');
+ i.type='file';
+ i.accept=accept;
+ i.multiple=multiple;
+ i.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+ const cleanup=()=>{try{i.remove()}catch{}};
+ i.onchange=()=>{const list=[...(i.files||[])];cleanup();done(list)};
+ i.addEventListener('cancel',cleanup,{once:true});
+ document.body.appendChild(i);
+ i.click();
+}
+function fileToCoverDataUrl(file,maxSize=480){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onerror=()=>reject(new Error('Could not read image'));
+  reader.onload=()=>{
+   const img=new Image();
+   img.onerror=()=>reject(new Error('Unsupported image format'));
+   img.onload=()=>{
+    const canvas=document.createElement('canvas');
+    const size=Math.min(maxSize,Math.max(img.naturalWidth,img.naturalHeight)||maxSize);
+    canvas.width=size;canvas.height=size;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#101218';ctx.fillRect(0,0,size,size);
+    const scale=Math.max(size/img.naturalWidth,size/img.naturalHeight);
+    const dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
+    ctx.drawImage(img,(size-dw)/2,(size-dh)/2,dw,dh);
+    resolve(canvas.toDataURL('image/jpeg',0.86));
+   };
+   img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+ });
+}
+async function addLocal(files){
+ if(!files||!files.length)return;
+ let n=0,skipped=0,dupes=0;
+ for(const f of files){
+  if(!isSupportedAudioFile(f)){skipped++;continue}
+  const base=String(f.name||'Local audio').replace(/\.[^.]+$/,'');
+  const [a,...b]=base.split(' - ');
+  const id=`local:${f.name}:${f.size}:${f.lastModified}`;
+  if(lib.local.some(t=>t.id===id)){dupes++;continue}
+  try{
+   const mime=inferAudioMimeType(f);
+   const stored=f.type&&f.type.startsWith('audio/')?f:new Blob([f],{type:mime});
+   await tx('files','readwrite',s=>s.put(stored,id));
+  }catch{toast('Storage is full');break}
+  lib.local.push({id,source:'local',title:b.join(' - ')||base,artist:b.length?a:'Local file',album:'',art:'',file:f.name});
+  n++;
+ }
+ await save();
+ if(n)toast(`Added ${n} audio file${n===1?'':'s'}${dupes?` (${dupes} duplicate${dupes===1?'':'s'} skipped)`:''}`);
+ else if(dupes)toast('Selected audio file is already in your library.');
+ else if(skipped)toast('No supported audio file found. Try MP3, M4A, AAC, WAV, or FLAC.');
+ render();
+}
 function editLocalTrack(t){
  const original=lib.local.find(x=>x.id===t.id);if(!original)return;
- const title=prompt('Song title',original.title||'');if(title===null)return;
- const artist=prompt('Artist',original.artist||'');if(artist===null)return;
- const album=prompt('Album',original.album||'');if(album===null)return;
- const art=prompt('Artwork image URL (leave blank for fallback)',original.art||'');if(art===null)return;
- Object.assign(original,{title:title.trim()||original.title,artist:artist.trim()||'Unknown artist',album:album.trim(),art:art.trim()});
- const sync=a=>a.forEach(x=>{if(x.id===t.id)Object.assign(x,original)});
- sync(lib.likes);sync(lib.recent);sync(lib.queue);lib.playlists.forEach(p=>sync(p.tracks));
- save();render();toast('Local track details updated');
+ const d=$('#pick');
+ let draftArt=original.art||'';
+ d.innerHTML=`<b>Edit song details</b>
+  <form method="dialog" class="song-edit-form">
+   <div class="song-edit-cover-row">
+    <div id="editCoverPreview" class="song-edit-cover-preview" role="img" aria-label="Song cover preview">${draftArt?`<img src="${esc(draftArt)}" alt="">`:'<span>♫</span>'}</div>
+    <div class="song-edit-cover-actions">
+     <button type="button" data-pick-cover>Upload cover</button>
+     <button type="button" data-clear-cover ${draftArt?'':'hidden'}>Remove cover</button>
+     <small>Choose from Photos or Files, or paste an image URL below.</small>
+    </div>
+   </div>
+   <label><span>Song title</span><input name="title" value="${esc(original.title||'')}" placeholder="Song title" required></label>
+   <label><span>Artist</span><input name="artist" value="${esc(original.artist||'')}" placeholder="Artist name (collabs supported)"></label>
+   <label><span>Album</span><input name="album" value="${esc(original.album||'')}" placeholder="Album name"></label>
+   <label><span>Cover image URL</span><input name="artUrl" value="${esc(draftArt.startsWith('data:')?'':draftArt)}" placeholder="https://… (optional)"></label>
+   <label class="song-edit-check"><input type="checkbox" name="fetchLyrics"><span>Search &amp; save synced lyrics after saving</span></label>
+   <div class="pick-actions">
+    <button type="button" data-cancel>Cancel</button>
+    <button type="submit" class="primary-btn">Save changes</button>
+   </div>
+  </form>`;
+ const preview=d.querySelector('#editCoverPreview');
+ const clearBtn=d.querySelector('[data-clear-cover]');
+ const artUrlInput=d.querySelector('[name="artUrl"]');
+ const renderPreview=()=>{
+  preview.innerHTML=draftArt?`<img src="${esc(draftArt)}" alt="" onerror="this.remove()">`:'<span>♫</span>';
+  if(clearBtn)clearBtn.hidden=!draftArt;
+ };
+ artUrlInput.oninput=()=>{
+  const val=artUrlInput.value.trim();
+  draftArt=val;
+  renderPreview();
+ };
+ d.onclick=e=>{
+  if(e.target.closest('[data-cancel]')){d.onclick=null;d.close();return}
+  if(e.target.closest('[data-clear-cover]')){draftArt='';artUrlInput.value='';renderPreview();return}
+  if(e.target.closest('[data-pick-cover]')){
+   pickFiles('image/*,.jpg,.jpeg,.png,.webp,.heic',false,async([imgFile])=>{
+    if(!imgFile)return;
+    try{
+     draftArt=await fileToCoverDataUrl(imgFile,480);
+     artUrlInput.value='';
+     renderPreview();
+     toast('Cover image ready — tap Save changes');
+    }catch{toast('Could not read that image. Try a JPG, PNG, or WebP.')}
+   });
+  }
+ };
+ d.querySelector('form').onsubmit=async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.target);
+  const newTitle=String(fd.get('title')||'').trim()||original.title;
+  const newArtist=String(fd.get('artist')||'').trim()||'Unknown artist';
+  const newAlbum=String(fd.get('album')||'').trim();
+  const typedUrl=String(fd.get('artUrl')||'').trim();
+  const finalArt=typedUrl||draftArt||'';
+  const wantLyrics=e.target.elements.fetchLyrics?.checked;
+  Object.assign(original,{title:newTitle,artist:newArtist,album:newAlbum,art:finalArt});
+  const sync=a=>(a||[]).forEach(x=>{if(x.id===t.id)Object.assign(x,{title:newTitle,artist:newArtist,album:newAlbum,art:finalArt})});
+  sync(lib.likes);sync(lib.recent);sync(lib.queue);lib.playlists.forEach(p=>sync(p.tracks));
+  if(cur()?.id===t.id){
+   if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined')try{navigator.mediaSession.metadata=new MediaMetadata({title:newTitle,artist:newArtist,album:newAlbum,artwork:finalArt?[{src:finalArt}]:[]})}catch{}
+   if(wantLyrics)currentLyrics.trackId='';
+  }
+  d.onclick=null;d.close();
+  await save();paint();render();
+  toast('Song details updated');
+  if(wantLyrics){
+   const target=cur()?.id===t.id?cur():original;
+   await searchAndSaveLyrics(target,{overrideArtist:newArtist,overrideTitle:newTitle,silent:false,openPanel:cur()?.id===t.id});
+  }
+ };
+ d.oncancel=()=>{d.onclick=null};
+ d.showModal();
 }
 async function importShared(){
  const pending=await tx('incomingShares','readonly',s=>s.getAll()).catch(()=>[]);
  if(!pending.length){toast('No shared audio files waiting');return}
  let count=0;
  for(const item of pending){
-  for(const f of (item.files||[]).filter(x=>x.blob&&String(x.type||'').startsWith('audio/'))){
-   await addLocal([new File([f.blob],f.name||'Shared audio',{type:f.type||'audio/mpeg',lastModified:Date.now()})]);count++;
+  for(const f of (item.files||[]).filter(x=>x.blob&&isSupportedAudioFile(x))){
+   await addLocal([new File([f.blob],f.name||'Shared audio',{type:inferAudioMimeType(f),lastModified:Date.now()})]);count++;
   }
   await tx('incomingShares','readwrite',s=>s.delete(item.id));
  }
@@ -583,6 +949,16 @@ view.onclick=async e=>{
  if(tabBtn){
   settingsTab=tabBtn.dataset.settingsTab;
   render();
+  return;
+ }
+ const dq=e.target.closest('[data-discover-query]');
+ if(dq&&activeDiscoverHandlers){activeDiscoverHandlers.run(dq.dataset.discoverQuery);return}
+ if(e.target.closest('[data-discover-clear]')&&activeDiscoverHandlers){activeDiscoverHandlers.clear();return}
+ if(e.target.closest('[data-toggle-auto-lyrics]')){
+  autoLyricsEnabled=!autoLyricsEnabled;
+  try{localStorage.setItem(AUTO_LYRICS_STORAGE_KEY,autoLyricsEnabled?'1':'0')}catch{}
+  render();
+  toast(autoLyricsEnabled?'Auto-fetch lyrics enabled':'Auto-fetch lyrics turned off');
   return;
  }
  if(e.target.closest('[data-open-eq]')){P.equalizer();return}
@@ -635,7 +1011,7 @@ view.onclick=async e=>{
   if(a==='drop')pl.tracks.splice(i,1);
   if(a==='up'&&i)[pl.tracks[i-1],pl.tracks[i]]=[pl.tracks[i],pl.tracks[i-1]]}
  else if(a==='new'){if(!await newList())return}
- else if(a==='import')return pickFiles('audio/*',true,addLocal);
+ else if(a==='import')return pickFiles(AUDIO_ACCEPT,true,addLocal);
  else if(a==='backup')return saveFile(new Blob([JSON.stringify({likes:lib.likes,playlists:lib.playlists})],{type:'application/json'}),'rythm-backup.json');
  else if(a==='restore')return pickFiles('.json',false,async([f])=>{try{const d=JSON.parse(await f.text());if(!Array.isArray(d.likes)||!Array.isArray(d.playlists))throw 0;lib.likes=d.likes;lib.playlists=d.playlists.map(p=>({id:String(p.id).replace(/\W/g,''),name:String(p.name),tracks:[...p.tracks]}));await save();render();toast('Backup restored')}catch{toast('That is not a Rythm backup')}});
  else if(a==='all'||a==='mix'){if(!p.tracks.length)return;lib.shuffle=a==='mix';return playList(p.tracks,a==='mix'?Math.random()*p.tracks.length|0:0)}
@@ -708,11 +1084,48 @@ const handlePlayerClick=e=>{
   if(moreMenu){moreMenu.hidden=true;moreBtn?.setAttribute('aria-expanded','false')}
   minimisePlayer();
  }
+ if(e.target.closest('[data-lyrics-search]')){
+  searchAndSaveLyrics(cur(),{openPanel:true});
+  return;
+ }
+ if(e.target.closest('[data-lyrics-edit-query]')){
+  const form=$('#lyricsQueryForm');if(!form)return;
+  form.hidden=!form.hidden;
+  if(!form.hidden){
+   const t=cur();
+   form.elements.artist.value=t?.artist==='Local file'?'':(t?.artist||'');
+   form.elements.title.value=t?.title||'';
+   form.elements.artist.focus();
+  }
+  return;
+ }
+ if(e.target.closest('[data-lyrics-clear]')){clearSavedLyrics(cur());return}
+ const lyricLine=e.target.closest('[data-lyric-time]');
+ if(lyricLine){
+  const sec=Number(lyricLine.dataset.lyricTime);
+  if(isFinite(sec)){
+   if(cur()?.source==='apple-musickit')seekAppleMusic(sec).catch(()=>{});
+   else if(isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,Math.max(0,sec));
+   syncActiveLyric(sec,true);
+  }
+  return;
+ }
  if(e.target.closest('[data-player-lyrics]')){
-  const content=$('#lyricsContent'),button=e.target.closest('[data-player-lyrics]');
-  content.hidden=!content.hidden;button.setAttribute('aria-expanded',String(!content.hidden));
+  const content=$('#lyricsContent');
+  content.hidden=!content.hidden;
+  document.querySelectorAll('[data-player-lyrics]').forEach(el=>el.setAttribute('aria-expanded',String(!content.hidden)));
+  if(!content.hidden)renderLyricsPanel();
  }
 };
+$('#lyricsQueryForm')?.addEventListener('submit',e=>{
+ e.preventDefault();
+ const artist=e.target.elements.artist.value.trim();
+ const title=e.target.elements.title.value.trim();
+ if(!title&&!artist)return;
+ e.target.hidden=true;
+ searchAndSaveLyrics(cur(),{overrideArtist:artist,overrideTitle:title,openPanel:true});
+});
+$('#lyricsContent')?.addEventListener('scroll',()=>{lyricsAutoScrollPausedUntil=Date.now()+4000},{passive:true});
 $('#player').onclick=handlePlayerClick;
 $('#nowPlaying').onclick=handlePlayerClick;
 $('#queue').onclick=e=>{
@@ -741,7 +1154,14 @@ $('#vol').oninput=e=>{
  save();
 };
 let saved=0;
-audio.ontimeupdate=()=>{if(cur()?.source==='apple-musickit')return;$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
+audio.onloadedmetadata=()=>{
+ if(currentLyrics.record&&currentLyrics.isEstimated&&isFinite(audio.duration)&&audio.duration>0){
+  const built=buildLyricsLines(currentLyrics.record,audio.duration);
+  currentLyrics={...currentLyrics,...built,activeIndex:-1};
+  renderLyricsPanel();
+ }
+};
+audio.ontimeupdate=()=>{if(cur()?.source==='apple-musickit')return;$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;syncActiveLyric(audio.currentTime);if(Date.now()-saved>5000){saved=Date.now();save()}};
 audio.onplay=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='playing'}catch{}paint()};
 audio.onpause=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='paused'}catch{}paint()};
 audio.onended=()=>P.next(true);
