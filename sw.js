@@ -1,4 +1,4 @@
-const CACHE='rythm-v49-gapless-player';
+const CACHE='rythm-v50-now-playing-cd';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
