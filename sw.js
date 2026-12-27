@@ -1,4 +1,4 @@
-const V='rythm-v11-pwa';
+const V='rythm-v10-pwa-assets', FILES=['./','index.html','style.css','app.js','providers.js','manifest.webmanifest','rythm-icon-192.png','rythm-icon.png','audio-effects.js'];
 const ROOT=new URL('./',self.registration.scope);
 const FILES=[
  './','index.html','style.css','app.js','providers.js',
