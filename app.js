@@ -25,111 +25,11 @@ const streamResolver=new StreamResolver({
  previewProvider,
  onReject:entry=>console.debug('[Rythm resolver] rejected',entry.providerId,entry.reason,entry.candidate?.track?.title||'')
 });
-const PLAYABLE_SOURCES=new Set(['audius','jamendo','archive','openverse','wikimedia','apple-preview','radio','local']);
+const PLAYABLE_SOURCES=new Set(['audius','jamendo','archive','openverse','wikimedia','itunes-preview','apple-preview','radio','local']);
 let activeCandidateIndex=0,activeTrackId='';
-let ytApiPromise=null,ytPlayer=null,ytPlaying=false;
-function loadYouTubeApi(){
- if(window.YT?.Player)return Promise.resolve(window.YT);
- if(ytApiPromise)return ytApiPromise;
- ytApiPromise=new Promise((resolve,reject)=>{
-  const previous=window.onYouTubeIframeAPIReady;
-  window.onYouTubeIframeAPIReady=()=>{
-   try{if(typeof previous==='function')previous()}catch{}
-   if(window.YT?.Player)resolve(window.YT);else reject(new Error('YouTube player API did not initialise'));
-  };
-  const script=document.createElement('script');
-  script.src='https://www.youtube.com/iframe_api';
-  script.async=true;
-  script.onerror=()=>reject(new Error('Could not load the official video player'));
-  document.head.append(script);
- }).catch(error=>{ytApiPromise=null;throw error});
- return ytApiPromise;
-}
-async function mountYouTubePlayer(videoId,loadToken,autoplay=true){
- const slot=$('#youtubePlayerSlot');
- slot.style.height='';slot.style.aspectRatio='';slot.replaceChildren();slot.hidden=false;
- const target=document.createElement('div');target.id='rythmYoutubeMount';slot.append(target);
- try{
-  const YT=await loadYouTubeApi();
-  if(loadToken!==loadId)return;
-  ytPlayer=new YT.Player(target.id,{
-   width:'560',height:'315',videoId,
-   playerVars:{autoplay:autoplay?1:0,playsinline:1,rel:0,enablejsapi:1,origin:location.origin},
-   events:{
-    onReady:event=>{ytPlayer=event.target;if(autoplay)ytPlayer.playVideo();paint()},
-    onStateChange:event=>{
-     ytPlaying=event.data===YT.PlayerState.PLAYING;
-     if(event.data===YT.PlayerState.ENDED){ytPlaying=false;P.next(true)}
-     try{if('mediaSession'in navigator)navigator.mediaSession.playbackState=ytPlaying?'playing':'paused'}catch{}
-     paint();
-    },
-    onError:()=>{
-     ytPlaying=false;
-     const track=cur();
-     const alternatives=(track?.youtubeFallbacks||[]).filter(item=>item.videoId&&item.videoId!==track.youtubeVideoId);
-     const next=alternatives[0];
-     if(next){
-      track.youtubeVideoId=next.videoId;
-      if(next.title)track.title=next.title;
-      if(next.artist)track.artist=next.artist;
-      toast('Trying another matching official version…');
-      mountYouTubePlayer(next.videoId,loadId,true);
-      return;
-     }
-     toast('This video is unavailable or restricted. Try another matching result.');
-     paint();
-    }
-   }
-  });
- }catch(error){
-  if(loadToken!==loadId)return;
-  ytPlayer=null;ytPlaying=autoplay;
-  const frame=document.createElement('iframe');
-  frame.title='Official music video player';
-  frame.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(videoId)+'?playsinline=1&rel=0'+(autoplay?'&autoplay=1':'');
-  frame.allow='autoplay; encrypted-media; picture-in-picture; web-share';
-  frame.allowFullscreen=true;
-  frame.referrerPolicy='strict-origin-when-cross-origin';
-  slot.replaceChildren(frame);
-  toast('The embedded player loaded in basic mode.');
- }
-}
-
-
 async function load(play=true,at=0,candidateIndex=0){
  const t=cur(), id=++loadId; if(!t)return;
- if(t.embedUrl&&!t.youtubeVideoId){
-  if(ytPlayer?.destroy){try{ytPlayer.destroy()}catch{}}
-  ytPlayer=null;ytPlaying=false;
-  audio.pause();audio.removeAttribute('src');audio.load();
-  document.body.classList.remove('youtube-active');document.body.classList.add('embedded-active');
-  const slot=$('#youtubePlayerSlot');slot.style.aspectRatio='auto';slot.style.height=(Number(t.embedHeight)||315)+'px';slot.replaceChildren();slot.hidden=false;
-  const frame=document.createElement('iframe');
-  frame.title=(t.embedProvider||'Official music')+' player';
-  frame.src=t.embedUrl;frame.loading='eager';frame.style.height=(Number(t.embedHeight)||315)+'px';
-  frame.referrerPolicy='strict-origin-when-cross-origin';
-  frame.allow='autoplay; encrypted-media; picture-in-picture; web-share';
-  frame.allowFullscreen=true;slot.append(frame);
-  if(t.embedNote){const note=document.createElement('p');note.className='note';note.textContent=t.embedNote;slot.append(note)}
-  lib.pos=0;expandPlayer();paint();save();return;
- }
- if(t.youtubeVideoId){
-  if(ytPlayer?.destroy){try{ytPlayer.destroy()}catch{}}
-  ytPlayer=null;ytPlaying=false;
-  audio.pause();audio.removeAttribute('src');audio.load();
-  document.body.classList.remove('embedded-active');document.body.classList.add('youtube-active');
-  lib.pos=0;activeCandidateIndex=0;activeTrackId=t.id;
-  await mountYouTubePlayer(t.youtubeVideoId,id,play);
-  if(id!==loadId)return;
-  if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined'){
-   try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album||'',artwork:t.art?[{src:t.art}]:[]});navigator.mediaSession.playbackState=play?'playing':'paused'}catch{}
-  }
-  expandPlayer();paint();save();return;
- }
- document.body.classList.remove('youtube-active');
- const youtubeSlot=$('#youtubePlayerSlot');if(youtubeSlot){youtubeSlot.hidden=true;youtubeSlot.replaceChildren();youtubeSlot.style.height='';youtubeSlot.style.aspectRatio=''}
- if(ytPlayer?.destroy){try{ytPlayer.destroy()}catch{}}
- ytPlayer=null;ytPlaying=false;
+ document.body.classList.remove('youtube-active','embedded-active');
  if(!PLAYABLE_SOURCES.has(t.source)&&!t.playable&&!t.url){
   audio.pause();audio.removeAttribute('src');
   return toast('No playable audio source is attached to this result.');
@@ -164,12 +64,12 @@ async function load(play=true,at=0,candidateIndex=0){
 function mix(){const rest=lib.queue.splice(lib.index+1);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}lib.queue.push(...rest)}
 function playList(list,i=0){lib.queue=[...list];lib.index=i;if(lib.shuffle){lib.original=[...list];mix()}load()}
 const P={
- toggle(){if(!cur())return;if(cur().embedUrl&&!cur().youtubeVideoId)return toast('Use the controls in the embedded player.');if(cur().youtubeVideoId){if(!ytPlayer)return toast('Use the controls in the video player.');const state=ytPlayer.getPlayerState();if(state===1)ytPlayer.pauseVideo();else ytPlayer.playVideo();return}if(!PLAYABLE_SOURCES.has(cur().source)&&!cur().playable&&!cur().url)return toast('No playable audio is attached to this result.');if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos,cur().activeCandidateIndex||0);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
- next(auto){if(auto===true&&lib.repeat==='one'){if(cur()?.youtubeVideoId&&ytPlayer){ytPlayer.seekTo(0,true);ytPlayer.playVideo();return}audio.currentTime=0;return audio.play()}if(lib.index<lib.queue.length-1)lib.index++;else if(lib.repeat==='all')lib.index=0;else return;load()},
+ toggle(){if(!cur())return;if(!PLAYABLE_SOURCES.has(cur().source)&&!cur().playable&&!cur().url)return toast('No direct audio stream is attached to this item.');if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos,cur().activeCandidateIndex||0);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
+ next(auto){if(auto===true&&lib.repeat==='one'){audio.currentTime=0;return audio.play()}if(lib.index<lib.queue.length-1)lib.index++;else if(lib.repeat==='all')lib.index=0;else return;load()},
  prev(){if(!cur())return;if(audio.currentTime>3&&!cur().live)return audio.currentTime=0;lib.index=lib.index?lib.index-1:lib.queue.length-1;load()},
  shuffle(){if(!cur())return toast('Play something first');lib.shuffle=!lib.shuffle;if(lib.shuffle){lib.original=[...lib.queue];mix()}else if(lib.original){const id=cur().id;lib.queue=lib.original;lib.index=Math.max(0,lib.queue.findIndex(t=>t.id===id))}paint();save()},
  repeat(){lib.repeat={off:'all',all:'one',one:'off'}[lib.repeat];paint();save()},
- mute(){if(cur()?.youtubeVideoId&&ytPlayer){if(ytPlayer.isMuted())ytPlayer.unMute();else ytPlayer.mute();paint();return}audio.muted=!audio.muted;paint()},
+ mute(){audio.muted=!audio.muted;paint()},
  like(t=cur()){if(!t)return;const i=lib.likes.findIndex(x=>x.id===t.id);i<0?lib.likes.unshift(t):lib.likes.splice(i,1);save();paint();toast(i<0?'Added to Liked songs':'Removed from Liked songs')},
  queue(){const panel=$('#queue');panel.hidden=!panel.hidden;panel.setAttribute('aria-hidden',String(panel.hidden));if(!panel.hidden)$('#queueItems').focus();paint()},equalizer(){$('#eqDialog').showModal();soundEffects.refresh()}};
 function expandPlayer(){if(!cur())return toast('Choose a track first');$('#miniPlayer').hidden=true;$('#nowPlaying').hidden=false;$('.np-scroll').scrollTop=0}
@@ -183,12 +83,12 @@ function paint(){
   $('#npTitle').textContent=t.title||'Unknown title';
   $('#npArtist').textContent=[t.artist,t.album].filter(Boolean).join(' · ')||'Unknown artist';
   $('#npSource').textContent='RYTHM PLAYER';
-  $('#seek').disabled=!!t.live||!!t.youtubeVideoId||!!t.embedUrl;$('#npSeek').disabled=!!t.live||!!t.youtubeVideoId||!!t.embedUrl;
+  $('#seek').disabled=!!t.live;$('#npSeek').disabled=!!t.live;
  }else{
   $('#npTitle').textContent='Nothing playing';$('#npArtist').textContent='Choose a song to get started';
   $('#npSource').textContent='RYTHM PLAYER';$('#npArt').style.backgroundImage='';
  }
- const playing=t?.youtubeVideoId?(ytPlaying?'Ⅱ':'▶'):(audio.paused?'▶':'Ⅱ');$('#pp').textContent=playing;$('#npPlay').textContent=playing;
+ const playing=audio.paused?'▶':'Ⅱ';$('#pp').textContent=playing;$('#npPlay').textContent=playing;
  document.querySelectorAll('[data-p=shuffle]').forEach(b=>b.classList.toggle('on',lib.shuffle));
  document.querySelectorAll('[data-p=repeat]').forEach(b=>{b.textContent=lib.repeat==='off'?'↻':lib.repeat==='one'?'↻¹':'↻∞';b.classList.toggle('on',lib.repeat!=='off')});
  document.querySelectorAll('[data-p=mute]').forEach(b=>b.classList.toggle('on',audio.muted));
@@ -199,7 +99,7 @@ function paint(){
 function rows(list,pl){
  const l=lists.push({list,pl})-1;
  return list.length?list.map((t,i)=>{
-  const canPlay=!!t.youtubeVideoId||!!t.embedUrl||!!t.url||t.playable===true||t.source==='local';
+  const canPlay=!!t.url||t.playable===true||t.source==='local'||(Array.isArray(t.streamCandidates)&&t.streamCandidates.some(item=>item.streamUrl));
   const action=canPlay?'play':t.source==='listenbrainz'?'resolve':'find-full';
   const badge=t.requiresAccount
    ? '<span class="result-badge unavailable">Account-dependent player</span>'
@@ -207,9 +107,7 @@ function rows(list,pl){
     ? '<span class="result-badge preview">'+esc(t.versionType)+'</span>'
     : t.isPreview
      ? '<span class="result-badge preview">Preview · 30 sec</span>'
-     : t.youtubeVideoId||t.embedUrl
-      ? '<span class="result-badge full">Play in Rythm</span>'
-      : canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
+     : canPlay?'<span class="result-badge full">Play in Rythm</span>':'<span class="result-badge unavailable">Unavailable</span>';
   const actions=canPlay?'<button data-a="like" aria-label="Like track">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
   const creditParts=[t.attribution,t.license].filter(Boolean);
   const details=creditParts.length
@@ -218,113 +116,6 @@ function rows(list,pl){
   return '<div class="row music-result" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<img src="'+esc(t.art)+'" alt="" loading="lazy">':'<div class="cover-fallback" aria-hidden="true">♫</div>')+'<div class="music-result-main" data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.album?' · '+esc(t.album):'')+(t.duration?' · '+clock(t.duration):'')+'</span></div>'+badge+actions+(t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':'')+details+'</div>';
  }).join(''):'<p class="note">No playable tracks found.</p>';
 }
-function officialEmbedFor(input){
- const raw=String(input||'').trim();
- if(!raw)return {error:'Paste a public track or video URL first.'};
- let url;
- try{url=new URL(raw)}catch{return {error:'That is not a valid URL.'}}
- if(url.protocol!=='https:'||url.username||url.password)return {error:'Use a public HTTPS link without embedded credentials.'}
- const host=url.hostname.toLowerCase().replace(/^www\./,'');
- const youtubeHosts=new Set(['youtube.com','m.youtube.com','music.youtube.com','youtu.be','youtube-nocookie.com']);
- if(youtubeHosts.has(host)){
-  let id='';
-  if(host==='youtu.be')id=url.pathname.split('/').filter(Boolean)[0]||'';
-  else id=url.searchParams.get('v')||url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/)?.[1]||'';
-  if(!/^[A-Za-z0-9_-]{11}$/.test(id))return {error:'Open the actual YouTube video, then paste its watch or share link.'};
-  return {provider:'YouTube',src:'https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1',height:270,note:'Playback depends on the availability and restrictions of the official video.'};
- }
- if(host==='tiktok.com'||host==='m.tiktok.com'){
-  const match=url.pathname.match(/\/video\/(\d+)/)||url.pathname.match(/^\/player\/v1\/(\d+)/);
-  if(!match)return {error:'Open the TikTok post, copy its full video link, and paste it here.'};
-  return {provider:'TikTok',src:'https://www.tiktok.com/player/v1/'+match[1]+'?music_info=1&description=1',height:700,note:'Official TikTok player. The post may include its original video sound or attached music; TikTok controls availability and playback.'};
- }
- if(host==='soundcloud.com'&&!url.searchParams.has('secret_token')){
-  const parts=url.pathname.split('/').filter(Boolean);
-  if(parts.length>=1&&parts.length<=2&&!/^(?:search|discover|you|stream|charts|upload|settings)$/i.test(parts[0])){
-   const publicUrl='https://soundcloud.com/'+parts.join('/');
-   return {provider:'SoundCloud',src:'https://w.soundcloud.com/player/?'+new URLSearchParams({url:publicUrl,auto_play:'false',visual:'true',show_artwork:'true',show_comments:'false',show_user:'true'}),height:parts.length===1?500:450,isProfile:parts.length===1,note:parts.length===1?'Official SoundCloud artist player. Choose available tracks from this artist inside the player.':'Official SoundCloud track player. Playback depends on the uploader’s embed permissions and regional availability.'};
-  }
- }
- if(host==='open.spotify.com'){
-  const match=url.pathname.match(/^\/(?:embed\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)\/?$/);
-  if(!match)return {error:'Paste a Spotify track, album, playlist or episode link.'};
-  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Playback length and availability depend on the listener’s account, region and the rights-holder’s settings.'};
- }
- if(host==='music.apple.com'){
-  const match=url.pathname.match(/^\/([a-z]{2})\/(album|song|playlist)\/([^/]+)\/(\d+)\/?$/i);
-  if(!match)return {error:'This Apple Music link is not a supported song, album or playlist.'};
-  return {provider:'Apple Music',src:'https://embed.music.apple.com'+url.pathname+url.search,height:450,note:'Listeners without an eligible signed-in subscription may receive previews; full playback depends on account and regional availability.'};
- }
- if((host==='bandcamp.com'||host.endsWith('.bandcamp.com'))&&/^\/EmbeddedPlayer\//.test(url.pathname)){
-  return {provider:'Bandcamp',src:url.href,height:470,note:'The artist controls which tracks and listening portions are available.'};
- }
- if(host==='bandcamp.com'||host.endsWith('.bandcamp.com'))return {error:'For Bandcamp, open Share/Embed on the album and paste the EmbeddedPlayer URL from its iframe code.'};
- return {error:'Unsupported official player link.'};
-}
-
-
-function officialTracksFor(identity){
- const results=[];
- if(!identity?.urls?.length)return results;
- for(const relation of identity.urls){
-  const parsed=officialEmbedFor(relation.url);
-  if(parsed.error)continue;
-  if(results.some(item=>item.embedUrl===parsed.src||(item.youtubeVideoId&&parsed.provider==='YouTube'&&parsed.src.includes(item.youtubeVideoId))))continue;
-  const base={
-   id:'official:'+parsed.provider.toLowerCase()+':'+parsed.src,
-   source:parsed.provider==='YouTube'?'youtube':'official-embed',
-   title:identity.title||'Matched recording',
-   artist:identity.artist||'Official recording',
-   album:identity.album||'',
-   duration:identity.durationMs?Math.round(identity.durationMs/1000):0,
-   durationMs:identity.durationMs||null,
-   art:identity.coverArtUrl||'',
-   attribution:'Official embedded player',
-   requiresAccount:['Apple Music','Spotify'].includes(parsed.provider),
-   isArtistProfile:parsed.isProfile===true,
-   page:relation.url
-  };
-  if(parsed.provider==='YouTube'){
-   const match=parsed.src.match(/embed\/([A-Za-z0-9_-]{11})/);
-   if(match)results.push({...base,youtubeVideoId:match[1],playable:true});
-  }else results.push({...base,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height||315,embedNote:parsed.note||'',playable:true});
- }
- return results;
-}
-
-
-async function soundcloudArtistPlayerFor(identity) {
- const proxy=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
- const artist=String(identity?.artist||'').trim();
- if(!proxy||!artist)return null;
- const relation=(identity.urls||[]).map(item=>item.url||'').find(value=>{
-  try{const u=new URL(value);return u.hostname.replace(/^www\./,'')==='soundcloud.com'&&u.pathname.split('/').filter(Boolean).length===1}catch{return false}
- });
- const slug=artist.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
- if(!relation&&!slug)return null;
- const profile=relation||('https://soundcloud.com/'+slug);
- try{
-  const response=await fetch(proxy+'/soundcloud/oembed?'+new URLSearchParams({url:profile}),{signal:AbortSignal.timeout(2600)});
-  const data=response.ok?await response.json():null;
-  if(!data?.embedUrl||data.provider!=='SoundCloud')return null;
-  return {
-   id:'soundcloud-profile:'+slug,
-   source:'official-embed',
-   title:artist+' — SoundCloud uploads',
-   artist,
-   art:data.thumbnail||'',
-   embedUrl:data.embedUrl,
-   embedProvider:'SoundCloud',
-   embedHeight:500,
-   embedNote:'Official SoundCloud artist player. Choose an available track in this player; SoundCloud controls playback, embedding permissions and regional availability.',
-   playable:true,
-   isArtistProfile:true,
-   attribution:'SoundCloud · official artist-profile player',
-   page:profile
-  };
- }catch{return null}
-}
-
 async function searchEverywhere(query){
  const result=await streamResolver.search(query);
  return {canonical:result.canonical,tracks:result.tracks||[],variants:result.variants||[],previews:result.previews||[],status:result.status||[]};
@@ -336,63 +127,50 @@ function render(){
  const sharedMusicApi=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
  if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1>Your audio is ready to import</h1><p class="home-copy">Shared audio files are saved locally on this device and are never uploaded.</p><button data-share-import>Import shared audio</button> <a href="#library">Open library</a><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')})}else if(page==='search'){
-  view.innerHTML='<h1>Search music</h1><p class="note">Search a song by title or artist, explore alternate edits, or paste a public YouTube, SoundCloud or TikTok link to play it in Rythm.</p><form class="bar"><input name="q" placeholder="Song title, artist, or public music/video link" autocomplete="off" required><button>Search music</button></form><div id="res"></div>';
+  view.innerHTML='<h1>Search music</h1><p class="note">Search a song by title or artist. Rythm plays direct audio sources in its own player and keeps remixes, covers and alternate edits separate.</p><form class="bar"><input name="q" placeholder="Song title or artist" autocomplete="off" required><button>Search music</button></form><div id="res"></div>';
   view.querySelector('form').onsubmit=async e=>{
    e.preventDefault();
    const query=e.target.q.value.trim();if(!query)return;
    const id=++renderId;lists=[];
-   let directUrl=null;try{directUrl=new URL(query)}catch{}
-   if(directUrl){
-    const parsed=officialEmbedFor(query);
-    if(!parsed.error){
-     const videoId=parsed.provider==='YouTube'?(parsed.src.match(/embed\/([A-Za-z0-9_-]{11})/)||[])[1]:'';
-     const directTrack=videoId
-      ? {id:'platform:youtube:'+videoId,source:'youtube',title:'YouTube video',artist:'Official YouTube player',youtubeVideoId:videoId,playable:true,attribution:'YouTube · official embedded player',page:query}
-      : {id:'platform:'+parsed.provider.toLowerCase()+':'+parsed.src,source:'official-embed',title:parsed.provider+' post',artist:'Official '+parsed.provider+' player',embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height||315,embedNote:parsed.note||'',playable:true,attribution:'Official embedded player',page:query};
-     $('#res').innerHTML='<section class="full-results"><h2>Play from '+esc(parsed.provider)+'</h2>'+rows([directTrack])+'</section>';
-     paint();return;
+   let searchQuery=query;
+   try{
+    const submittedUrl=new URL(query);
+    const host=submittedUrl.hostname.toLowerCase().replace(/^www\./,'');
+    if(host==='soundcloud.com'){
+     const parts=submittedUrl.pathname.split('/').filter(Boolean);
+     if(parts.length===2){
+      const humanize=value=>value.replace(/[-_]+/g,' ').replace(/\s+/g,' ').trim();
+      searchQuery=humanize(parts[1])+' '+humanize(parts[0]);
+     }else{
+      $('#res').innerHTML='<p class="note">That is an artist profile, not a specific recording. Search with the song title and artist name. Rythm will only show versions it can play directly in its own player.</p>';
+      return;
+     }
+    }else{
+     $('#res').innerHTML='<p class="note">Rythm does not play third-party embedded video or music links. Search using the song title and artist instead.</p>';
+     return;
     }
-   }
-   $('#res').innerHTML='<p class="note">Searching catalogues in parallel…</p>';
+   }catch{}
+   $('#res').innerHTML='<p class="note">Searching direct-audio catalogues…</p>';
    let result;
-   try{result=await searchEverywhere(query)}catch(error){if(id===renderId)$('#res').innerHTML='<p class="note">'+esc(error?.message||'Search failed. Try again.')+'</p>';return}
+   try{result=await searchEverywhere(searchQuery)}catch(error){if(id===renderId)$('#res').innerHTML='<p class="note">'+esc(error?.message||'Search failed. Try again.')+'</p>';return}
    if(id!==renderId)return;
-   const officialTracks=officialTracksFor(result.canonical);
-   const appleEmbeds=[];
-   for(const preview of result.previews||[]){
-    const parsed=officialEmbedFor(preview.page);
-    if(!parsed.error&&parsed.provider==='Apple Music')appleEmbeds.push({...preview,id:'apple-embed:'+preview.id,source:'official-embed',url:'',isPreview:false,requiresAccount:true,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height,embedNote:parsed.note,playable:true,attribution:'Official embedded player'});
-   }
-   const accountPlayers=[
-    ...officialTracks.filter(item=>item.requiresAccount),
-    ...appleEmbeds
-   ];
-   const artistProfilePlayers=officialTracks.filter(item=>item.isArtistProfile&&!item.requiresAccount);
-   const unifiedTracks=[...(result.tracks||[])];
-   for(const official of officialTracks.filter(item=>!item.requiresAccount&&!item.isArtistProfile)){
-    if(!unifiedTracks.some(item=>(item.youtubeVideoId&&item.youtubeVideoId===official.youtubeVideoId)||(item.embedUrl&&item.embedUrl===official.embedUrl)))unifiedTracks.push(official);
-   }
-   const fullMarkup=unifiedTracks.length
-    ? '<section class="full-results"><h2>Full-length options</h2>'+rows(unifiedTracks)+'</section>'
-    : '<p class="note">No verified exact full-length source was found. Check alternate versions and platform players below.</p>';
-   let soundcloudProfile=artistProfilePlayers[0]||null;
-   if(!unifiedTracks.length&&!(result.variants||[]).length&&!soundcloudProfile) soundcloudProfile=await soundcloudArtistPlayerFor(result.canonical);
-   const versionMarkup=!unifiedTracks.length&&(result.variants||[]).length
-    ? '<section class="version-results"><h2>Other versions & edits</h2><p class="note">Related remixes, covers, live performances, acoustic takes, slowed or sped-up edits—not verified copies of the original studio master.</p>'+rows(result.variants)+'</section>'
+   const exactTracks=(result.tracks||[]).filter(track=>track.url||track.playable===true);
+   const versions=(result.variants||[]).filter(track=>track.url||track.playable===true);
+   const previews=(result.previews||[]).filter(track=>track.url||track.playable===true);
+   const fullMarkup=exactTracks.length
+    ? '<section class="full-results"><h2>Full-length options</h2>'+rows(exactTracks)+'</section>'
     : '';
-   const soundcloudMarkup=!unifiedTracks.length&&!(result.variants||[]).length&&soundcloudProfile
-    ? '<section class="version-results"><h2>More from '+esc(soundcloudProfile.artist)+'</h2><p class="note">No exact full-track result was verified from the direct catalogues. This is the artist’s official SoundCloud player; choose the requested track inside it.</p>'+rows([soundcloudProfile])+'</section>'
+   const versionMarkup=versions.length
+    ? '<section class="version-results"><h2>Other versions & edits</h2><p class="note">These are playable remixes, covers, live performances, acoustic takes or alternate edits—not necessarily the original studio master.</p>'+rows(versions)+'</section>'
     : '';
-   const accountMarkup=accountPlayers.length
-    ? '<section class="account-players"><h2>Platform players</h2><p class="note">Playback length depends on the platform, your account and regional availability. These are not verified free full-track streams.</p>'+rows(accountPlayers)+'</section>'
+   const previewMarkup=previews.length
+    ? '<section class="preview-results"><h2>Short previews</h2><p class="note">These are short samples, not complete songs.</p>'+rows(previews)+'</section>'
     : '';
-   const applePreviewIds=new Set(appleEmbeds.map(item=>String(item.id).replace(/^apple-embed:/,'')));
-   const remainingPreviews=(result.previews||[]).filter(item=>!applePreviewIds.has(String(item.id)));
-   const previewMarkup=remainingPreviews.length
-    ? '<section class="preview-results"><h2>Short previews</h2><p class="note">These are short previews, not complete songs.</p>'+rows(remainingPreviews)+'</section>'
+   const emptyMarkup=!fullMarkup&&!versionMarkup&&!previewMarkup
+    ? '<p class="note">No direct-play source matched this recording in the connected catalogues. Try a different title spelling or search for an alternate version.</p>'
     : '';
-   $('#res').innerHTML=fullMarkup+versionMarkup+soundcloudMarkup+accountMarkup+previewMarkup;
-   paint();
+   $('#res').innerHTML=fullMarkup+versionMarkup+previewMarkup+emptyMarkup;
+
   };
  }
  else if(page==='radio'){view.innerHTML=`<h1>Live radio</h1><form class="bar"><input name="name" placeholder="Station name"><input name="tag" placeholder="Genre or tag"><select name="country" aria-label="Country"><option value="">All countries</option>${['UG','KE','TZ','RW','NG','GH','ZA','US','GB','FR','DE','BR','IN','JP'].map(c=>`<option value="${c}">${new Intl.DisplayNames('en',{type:'region'}).of(c)}</option>`).join('')}</select><button>Find stations</button></form><div id="res"></div>`;
@@ -485,7 +263,7 @@ $('#queue').onclick=e=>{
 };
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#queue').hidden){$('#queue').hidden=true;$('#queue').setAttribute('aria-hidden','true')}});
 $('#seek').oninput=$('#npSeek').oninput=e=>{if(isFinite(audio.duration))audio.currentTime=e.target.value/1000*audio.duration};
-$('#vol').oninput=e=>{lib.volume=+e.target.value;if(cur()?.youtubeVideoId){if(ytPlayer)ytPlayer.setVolume(Math.round(lib.volume*100));else toast('Use the video player controls for volume.')}else if(cur()?.embedUrl)toast('Use the embedded player controls for volume.');else audio.volume=lib.volume;save()};
+$('#vol').oninput=e=>{lib.volume=+e.target.value;audio.volume=lib.volume;save()};
 let saved=0;
 audio.ontimeupdate=()=>{$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
 audio.onplay=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='playing'}catch{}paint()};
@@ -498,14 +276,7 @@ audio.onerror=()=>{
   const next=activeCandidateIndex+1;
   toast('This stream failed. Trying another available version…');
   load(true,0,next);return;
- }
- const fallback=track?.youtubeFallbacks?.[0];
- if(track&&fallback?.videoId){
-  toast('Trying the official video player…');
-  Object.assign(track,{youtubeVideoId:fallback.videoId,embedUrl:'',source:'youtube'});
-  load(true,0);return;
- }
- if(track?.source==='local')toast('This local file could not be played.');
+ } if(track?.source==='local')toast('This local file could not be played.');
  else if(track?.isPreview)toast('The preview could not be played. Try another matching result.');
  else toast(track?.live?'This station is not responding. Try another.':'This stream could not be played by the provider.');
 };
