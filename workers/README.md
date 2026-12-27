@@ -64,7 +64,7 @@ Do not upload the `.p8` file to GitHub, paste it into chat, or place it in `runt
 
 ## SoundCloud custom-player access
 
-SoundCloud's custom player uses the public API's AAC HLS transcoding URLs. SoundCloud requires an app registration; its current API guide identifies Artist Pro as part of the application-registration path and exposes a browser app-management page at <https://soundcloud.com/you/apps>. Obtain the Client ID and Client Secret from the registered app.
+SoundCloud's custom player uses the public API's AAC HLS transcoding URLs. SoundCloud currently requires an Artist Pro subscription to register API applications and obtain a Client ID and Client Secret. Its browser app-management page is <https://soundcloud.com/you/apps>. Obtain written approval for Rythm's multi-catalogue on-demand use before paying for Artist Pro, because API registration and content-use permission are separate requirements.
 
 **Important:** Rythm's multi-catalogue on-demand use must be explicitly licensed by SoundCloud. Do not set the approval flag just because an API app has been created. First submit the exact use case using the SoundCloud access process in the Rythm Providers page and obtain written approval that covers searching and streaming multiple creators' public tracks alongside other catalogues in a custom HLS player.
 
