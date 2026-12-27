@@ -1,4 +1,4 @@
-const CACHE='rythm-v47-now-playing-crossfade';
+const CACHE='rythm-v48-artwork-crossfade';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
