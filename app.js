@@ -151,6 +151,13 @@ function paint(){
   $('#npArt').style.backgroundImage=t.art?'url("'+encodeURI(t.art)+'")':'';
   $('#npTitle').textContent=t.title||'Unknown title';
   $('#npArtist').textContent=[t.artist,t.album].filter(Boolean).join(' · ')||'Unknown artist';
+  const providerCredit=$('#npProviderCredit');
+  if(providerCredit){
+   if(t.source==='soundcloud'&&t.page){
+    providerCredit.hidden=false;providerCredit.href=t.page;
+    providerCredit.innerHTML='<img src="'+esc(t.providerLogo||'')+'" alt="SoundCloud"><span>Uploaded by '+esc(t.uploader||t.artist)+' · Original track</span>';
+   }else{providerCredit.hidden=true;providerCredit.removeAttribute('href');providerCredit.replaceChildren()}
+  }
   $('#npSource').textContent='RYTHM PLAYER';
   $('#seek').disabled=!!t.live;$('#npSeek').disabled=!!t.live;
  }else{
