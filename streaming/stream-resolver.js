@@ -217,11 +217,29 @@ export class StreamResolver {
         status.push('A music provider is temporarily unavailable (' + (settled.reason?.message || 'request failed') + ')');
         continue;
       }
-      const { provider, results } = settled.value;
+      const { provider } = settled.value;
+      let results = settled.value.results || [];
+      // A plain-text query may not include a parsed artist. If identity
+      // metadata resolves one and the first provider search was empty,
+      // repeat only the lightweight platform lookups with the canonical
+      // title/artist pair rather than delaying every provider up front.
+      if (!results.length && !requestedIdentity.artist && canonical.artist && canonical.title &&
+          ['soundcloud', 'youtube', 'youtube-data'].includes(provider.id)) {
+        try {
+          const canonicalQuery = [canonical.artist, canonical.title].filter(Boolean).join(' ');
+          results = await deadline(
+            provider.search(canonicalQuery, canonical),
+            Math.min(Number(provider.timeoutMs) || this.providerTimeoutMs, this.providerTimeoutMs),
+            provider.id + ' canonical retry'
+          );
+        } catch (error) {
+          status.push(provider.id + ' canonical retry unavailable (' + (error?.message || 'request failed') + ')');
+        }
+      }
       let acceptedCount = 0;
       let relatedCount = 0;
 
-      for (const candidate of results) {
+      for (const candidate of results || []) {
         const matchCandidate = candidateForMatching(candidate);
         const playable = !!(candidate.streamUrl || candidate.track?.url ||
           candidate.youtubeVideoId || candidate.track?.youtubeVideoId ||
