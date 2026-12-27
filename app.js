@@ -1272,13 +1272,29 @@ async function downloadToLibrary(track,button){
  try{
   const downloadUrl=new URL(track.download);
   if(!['https:','http:'].includes(downloadUrl.protocol))throw new Error('The download link is not a valid HTTPS resource.');
+  const proxyBase=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
+  if(!proxyBase)throw new Error('Rythm’s download service is not configured.');
+  const rawId=sourceId.startsWith(String(track.source)+':')?sourceId.slice(String(track.source).length+1):sourceId;
+  const endpoint=new URL(proxyBase+'/download');
+  endpoint.searchParams.set('source',String(track.source));
+  let outputId=rawId;
+  if(track.source==='archive'){
+   const splitAt=rawId.indexOf(':');
+   if(splitAt<1)throw new Error('This Internet Archive result has an invalid file reference.');
+   outputId=rawId.slice(0,splitAt);
+   endpoint.searchParams.set('file',rawId.slice(splitAt+1));
+  }
+  endpoint.searchParams.set('id',outputId);
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),45000);
+  const timeout=setTimeout(()=>controller.abort(),90000);
   let response;
   try{
-   response=await fetch(downloadUrl.href,{mode:'cors',credentials:'omit',signal:controller.signal,cache:'no-store'});
+   response=await fetch(endpoint.href,{method:'GET',headers:{Accept:'audio/*, application/octet-stream'},mode:'cors',credentials:'omit',signal:controller.signal,cache:'no-store'});
   }finally{clearTimeout(timeout)}
-  if(!response.ok)throw new Error('The provider returned HTTP '+response.status+'.');
+  if(!response.ok){
+   const payload=await response.json().catch(()=>({}));
+   throw new Error(payload.error||('Rythm download service returned HTTP '+response.status+'.'));
+  }
   const declaredSize=Number(response.headers.get('content-length'))||0;
   const maxBytes=150*1024*1024;
   if(declaredSize>maxBytes)throw new Error('This audio file is larger than the 150 MB in-app import limit.');
@@ -1286,14 +1302,20 @@ async function downloadToLibrary(track,button){
   if(!blob.size)throw new Error('The provider returned an empty audio file.');
   if(blob.size>maxBytes)throw new Error('This audio file is larger than the 150 MB in-app import limit.');
   const contentType=String(response.headers.get('content-type')||blob.type||'').split(';')[0].trim().toLowerCase();
-  if(contentType&&!contentType.startsWith('audio/')&&!['application/octet-stream','binary/octet-stream'].includes(contentType)){
+  if(contentType&&!contentType.startsWith('audio/')&&!['application/octet-stream','binary/octet-stream','application/ogg'].includes(contentType)){
    throw new Error('The provider did not return an audio file.');
   }
   const pathMatch=downloadUrl.pathname.match(/\.([a-z0-9]{2,5})$/i);
-  const extension=fileExtension(blob,pathMatch?pathMatch[1].toLowerCase():'mp3');
+  const disposition=response.headers.get('content-disposition')||'';
+  const serverName=disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]||disposition.match(/filename="?([^";]+)"?/i)?.[1]||'';
+  const extension=fileExtension(blob,serverName?serverName.split('.').pop().toLowerCase():(pathMatch?pathMatch[1].toLowerCase():'mp3'));
   const safeBase=[track.artist||'Unknown artist',track.title||'Downloaded track'].join(' - ')
    .replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').replace(/\s+/g,' ').trim();
-  const fileName=safeBase+'.'+extension;
+  let fileName=safeBase+'.'+extension;
+  if(serverName){
+   try{const decoded=decodeURIComponent(serverName);if(decoded&&decoded.length<190)fileName=decoded.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_')}
+   catch{}
+  }
   const mime=contentType.startsWith('audio/')?contentType:inferAudioMimeType({name:fileName,type:''});
   const file=new File([blob],fileName,{type:mime,lastModified:Date.now()});
   if(!isSupportedAudioFile(file))throw new Error('The downloaded file format is not supported by Rythm.');
