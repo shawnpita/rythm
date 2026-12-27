@@ -7,3 +7,10 @@ preview_urls = false
 [vars]
 MUSICBRAINZ_USER_AGENT = "Rythm/1.0 (https://shawnpita.github.io/rythm/)"
 ALLOWED_ORIGIN = "https://shawnpita.github.io"
+[[durable_objects.bindings]]
+name = "MUSICBRAINZ_RATE_LIMITER"
+class_name = "MusicBrainzRateLimiter"
+
+[exports.MusicBrainzRateLimiter]
+type = "durable-object"
+storage = "sqlite"
