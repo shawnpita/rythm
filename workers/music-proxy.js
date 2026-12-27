@@ -219,7 +219,10 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
       return browse?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType === 'MUSIC_PAGE_TYPE_ALBUM';
     });
     const album = albumRun?.text || parts[1] || '';
-    const durationText = allRuns.map(run => run.text || '').find(text => /^\\d{1,2}:\\d{2}(?::\\d{2})?$/.test(text)) || '';
+    const durationText = allRuns.map(run => run.text || '').find(text => {
+      const parts = text.split(':');
+      return (parts.length === 2 || parts.length === 3) && parts.every(part => part.trim() !== '' && Number.isFinite(Number(part)));
+    }) || '';
     const durationParts = durationText.split(':').map(Number);
     const duration = durationParts.length === 3
       ? durationParts[0] * 3600 + durationParts[1] * 60 + durationParts[2]
@@ -337,7 +340,7 @@ export default {
 
 
     if (url.pathname === '/youtube-music/search') {
-      const query = String(url.searchParams.get('q') || '').trim().replace(/\\s+/g, ' ');
+      const query = String(url.searchParams.get('q') || '').trim();
       const limit = Math.max(1, Math.min(30, Number(url.searchParams.get('limit')) || 18));
       if (!query) return json({ results: [] }, 200, cors);
       if (query.length > 200) return json({ error: 'Search query is too long.' }, 400, cors);
