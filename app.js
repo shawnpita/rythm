@@ -464,17 +464,17 @@ function ensureDesktopLyricsOpen(){
 function mix(){const rest=lib.queue.splice(lib.index+1);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}lib.queue.push(...rest)}
 function playList(list,i=0,{fromPlaylist=false}={}){isPlaylistQueue=!!fromPlaylist;lib.queue=[...list];lib.index=i;if(lib.shuffle){lib.original=[...list];mix()}load()}
 const P={
- toggle(){
+ toggle(fromCassette=false){
   if(!cur())return;
   if(cur().source==='apple-musickit'){
-   if(isAppleMusicPlaying()){cassetteStage?.playSound('stop');return pauseAppleMusic().catch(()=>toast('Apple Music pause failed.'))}
-   cassetteStage?.playSound('play');
+   if(isAppleMusicPlaying()){if(!fromCassette)cassetteStage?.playSound('stop');return pauseAppleMusic().catch(()=>toast('Apple Music pause failed.'))}
+   if(!fromCassette)cassetteStage?.playSound('play');
    if(activeAppleTrackId===cur().id)return resumeAppleMusic().then(syncAppleProgress).catch(()=>load(true,0));
    return load(true,0);
   }
   if(!hasRythmPlayback(cur()))return toast('No direct audio stream is attached to this item.');
-  if(!audio.paused){cassetteStage?.playSound('stop');cancelCrossfade();return audio.pause()}
-  cassetteStage?.playSound('play');
+  if(!audio.paused){if(!fromCassette)cassetteStage?.playSound('stop');cancelCrossfade();return audio.pause()}
+  if(!fromCassette)cassetteStage?.playSound('play');
   if(!audio.src||cur().live)return load(true,lib.pos,cur().activeCandidateIndex||0);
   audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'));
  },
@@ -501,9 +501,9 @@ const P={
 };
 cassetteStage=createCassetteStage({
  mount:$('#cassetteStage'),
- onSelect:index=>{
+ onSelect:(index,action={})=>{
   if(!Number.isInteger(index)||index<0||index>=lib.queue.length)return;
-  if(index===lib.index){P.toggle();return}
+  if(index===lib.index){P.toggle(action.fromCassette===true);return}
   const pager=$('#npPager'),keepCassettePage=window.innerWidth<960&&pager&&pager.scrollLeft>pager.clientWidth*.5;
   cassetteStage?.playSound('flip');
   lib.index=index;
