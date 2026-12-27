@@ -44,7 +44,7 @@ On supported installed Android Chromium PWAs, Rythm is registered as a share tar
 
 The player includes a Web Audio equalizer with Jazz, Classical, Pop, Trap, R&B, Rock and Acoustic presets, individual EQ bands, bass, treble, stereo width and balance. Browsers may restrict processing of cross-origin streams; imported local files are the most reliable source for effects.
 
-Search includes Audius, Jamendo, Internet Archive, Apple Music previews and MusicBrainz metadata. Metadata results are not full playable recordings. MP3Juice-style scraping and YouTube audio extraction are not used; those methods can enable unauthorised copies. Non-downloadable sources remain playable only where their provider permits playback, and only provider-authorised tracks expose download controls.
+Search uses a multi-provider resolver for direct full-track audio from Audius, Jamendo, Internet Archive, Openverse and Wikimedia Commons. Apple/iTunes is preview-only. MusicBrainz and ListenBrainz are metadata sources, never audio streams. MP3Juice-style scraping and YouTube audio extraction are not used; those methods can enable unauthorised copies. Non-downloadable sources remain playable only where their provider permits playback, and only provider-authorised tracks expose download controls.
 
 
 ## Full-track resolver and music availability
@@ -79,3 +79,20 @@ Rythm only plays direct media URLs returned by listed catalogues. Provider/creat
 ### Configuration
 
 GitHub Pages does not load `.env` files at runtime. `.env.example` documents the optional provider/proxy settings; Jamendo remains configurable through the in-app Providers page, and the MusicBrainz Worker URL is stored locally. Core Audius, Openverse, Wikimedia and eligible Archive discovery does not require a paid API key.
+
+
+## Current full-track search implementation
+
+The Search page routes through `StreamResolver` (`streaming/stream-resolver.js`). It looks up recording identity with MusicBrainz where available, searches the direct-stream providers in priority order and keeps alternate verified stream URLs for failover. Matching checks normalized title and artist, ISRC where a provider exposes it, and runtime. Full candidates must be at least 30 seconds; known durations must be within ±3 seconds. Candidates with unknown runtime need near-exact identity. Rejected candidates are logged with a reason.
+
+Full-track providers are Audius, Jamendo, Internet Archive, Openverse and Wikimedia Commons. Openverse anonymous search is rate-limited and restricted to CC BY, CC BY-SA, CC0 and public-domain audio. Wikimedia results require explicit permissive licence metadata and a parsed runtime. Apple/iTunes is a clearly marked short-preview fallback only. No provider result that is just an external platform link is treated as playable.
+
+ListenBrainz is used for public listening history only. Its current metadata lookup endpoint requires a user token, so anonymous identity lookup uses MusicBrainz instead. MusicBrainz requests are throttled to one per second and cached in IndexedDB for seven days. For a descriptive User-Agent, deploy `workers/music-proxy.js` on the free Cloudflare Workers plan and save its URL in Providers. GitHub Pages does not load `.env` files directly; `.env.example` is a reference for the optional Worker/environment configuration.
+
+The service worker caches the app shell and new ES modules, upgrades the existing IndexedDB database to version 3, and deliberately bypasses media Range requests so seeking uses the provider's native partial-content handling. Audio is not precached or cached by the service worker. The queue is a responsive drawer with backdrop, close button and Escape dismissal.
+
+Run the dependency-free tests with Node.js:
+
+```sh
+npm test
+```
