@@ -367,3 +367,22 @@ html[data-theme="dark"] .download-to-library-btn.is-saved { color: #86efac; }
     animation: none !important;
   }
 }
+
+/* External Discover destinations open outside the Rythm app shell. */
+a.discover-spotlight-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+a.discover-spotlight-link p {
+  margin: 0;
+  color: var(--mute);
+  line-height: 1.55;
+}
+a.discover-spotlight-link .spotlight-cta {
+  margin-top: auto;
+}
