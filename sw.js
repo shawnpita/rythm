@@ -1,9 +1,9 @@
-const V='rythm-v10-pwa';
+const V='rythm-v11-pwa';
 const ROOT=new URL('./',self.registration.scope);
 const FILES=[
  './','index.html','style.css','app.js','providers.js',
  'manifest.webmanifest','rythm-icon-192-v2.png',
- 'rythm-icon-512-v2.png','audio-effects.js'
+ 'rythm-icon-512-v3.png','audio-effects.js'
 ];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(V);
