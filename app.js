@@ -25,7 +25,6 @@ const streamResolver=new StreamResolver({
  previewProvider,
  onReject:entry=>console.debug('[Rythm resolver] rejected',entry.providerId,entry.reason,entry.candidate?.track?.title||'')
 });
-const PLAYABLE_SOURCES=new Set(['audius','jamendo','archive','openverse','wikimedia','itunes-preview','apple-preview','radio','local']);
 const hasNativeAudio=t=>!!(t&&(t.source==='local'||/^https?:\/\//i.test(t.url||'')||(Array.isArray(t.streamCandidates)&&t.streamCandidates.some(item=>/^https?:\/\//i.test(item.streamUrl||'')))));
 let activeCandidateIndex=0,activeTrackId='';
 async function load(play=true,at=0,candidateIndex=0){
