@@ -9,9 +9,21 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
+app.use((req, res, next) => {
+  if (req.path === '/sw.js') {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  }
+  next();
+});
+
 app.use(express.static(__dirname, {
   dotfiles: 'ignore',
-  extensions: ['html']
+  extensions: ['html'],
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+      res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    }
+  }
 }));
 
 app.get('/', (_req, res) => {
