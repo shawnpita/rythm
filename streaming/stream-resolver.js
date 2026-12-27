@@ -140,13 +140,12 @@ export class StreamResolver {
       return trackFromCandidate(group[0], canonical, group);
     }).sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
 
-    if (tracks.length) return { canonical, tracks, previews: [], status };
-
     let previews = [];
     if (this.previewProvider) {
       try {
-        // Search previews using the original user query, not a potentially ambiguous catalogue match.
-        const results = await this.previewProvider.search(rawQuery, canonical);
+        // Keep the Apple catalogue as an additional in-app player option even when a full stream exists.
+        const previewQuery = [canonical.title, canonical.artist].filter(Boolean).join(' ') || rawQuery;
+        const results = await this.previewProvider.search(previewQuery, canonical);
         previews = (results || []).map(candidate => {
           const sourceTrack = candidate.track || {};
           const matchCandidate = {
@@ -164,12 +163,12 @@ export class StreamResolver {
         }).filter(candidate => candidate.match.accepted)
           .sort(compareCandidates)
           .map(candidate => trackFromCandidate(candidate, canonical, [candidate]));
-        status.push('No verified full track found; showing short previews only');
+        if (!tracks.length) status.push('No verified full track found; showing short previews only');
       } catch (error) {
         status.push('Preview catalogue unavailable: ' + (error?.message || 'request failed'));
       }
     }
-    return { canonical, tracks: [], previews, status };
+    return { canonical, tracks, previews, status };
   }
 
   async resolve(track) {
