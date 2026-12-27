@@ -150,6 +150,133 @@ async function fetchMusicBrainz(url, env) {
   return result;
 }
 
+
+function youtubeRunsText(value) {
+  if (Array.isArray(value?.runs)) return value.runs.map(run => run.text || '').join('');
+  return String(value?.simpleText || '');
+}
+
+function youtubeVideoId(node) {
+  let found = '';
+  const visit = value => {
+    if (!value || typeof value !== 'object' || found) return;
+    if (typeof value.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value.videoId)) {
+      found = value.videoId;
+      return;
+    }
+    for (const child of Object.values(value)) visit(child);
+  };
+  visit(node);
+  return found;
+}
+
+function youtubeWalk(node, callback) {
+  if (!node || typeof node !== 'object') return;
+  callback(node);
+  if (Array.isArray(node)) {
+    for (const child of node) youtubeWalk(child, callback);
+  } else {
+    for (const child of Object.values(node)) youtubeWalk(child, callback);
+  }
+}
+
+function parseYoutubeMusicSearch(payload, limit = 18) {
+  const items = [];
+  const seen = new Set();
+  youtubeWalk(payload?.contents || payload, node => {
+    const card = node.musicCardShelfRenderer;
+    const row = node.musicResponsiveListItemRenderer;
+    if (!card && !row) return;
+    const renderer = card || row;
+    const videoId = youtubeVideoId(renderer);
+    if (!videoId || seen.has(videoId)) return;
+    const flex = (renderer.flexColumns || []).map(column =>
+      column.musicResponsiveListItemFlexColumnRenderer?.text
+    ).filter(Boolean);
+    const title = youtubeRunsText(flex[0]) ||
+      youtubeRunsText(renderer.title) ||
+      String(renderer.title?.simpleText || '');
+    if (!title) return;
+
+    const allRuns = [
+      ...(renderer.subtitle?.runs || []),
+      ...flex.flatMap(column => column.runs || [])
+    ];
+    const artistRuns = allRuns.filter(run => {
+      const browse = run.navigationEndpoint?.browseEndpoint;
+      const pageType = browse?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '';
+      return pageType === 'MUSIC_PAGE_TYPE_ARTIST' || /^UC|^MPLA/.test(browse?.browseId || '');
+    });
+    const infoText = [
+      youtubeRunsText(renderer.subtitle),
+      ...flex.slice(1).map(youtubeRunsText)
+    ].filter(Boolean).join(' • ');
+    const parts = infoText.split(' • ').map(part => part.trim()).filter(Boolean);
+    while (parts.length && /^(song|video|audio|music video|explicit|clean)$/i.test(parts[0])) parts.shift();
+    const artist = [...new Set(artistRuns.map(run => run.text).filter(Boolean))].join(', ') || parts[0] || '';
+    const albumRun = allRuns.find(run => {
+      const browse = run.navigationEndpoint?.browseEndpoint;
+      return browse?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType === 'MUSIC_PAGE_TYPE_ALBUM';
+    });
+    const album = albumRun?.text || parts[1] || '';
+    const durationText = allRuns.map(run => run.text || '').find(text => /^\\d{1,2}:\\d{2}(?::\\d{2})?$/.test(text)) || '';
+    const durationParts = durationText.split(':').map(Number);
+    const duration = durationParts.length === 3
+      ? durationParts[0] * 3600 + durationParts[1] * 60 + durationParts[2]
+      : durationParts.length === 2 ? durationParts[0] * 60 + durationParts[1] : 0;
+    let art = '';
+    youtubeWalk(renderer, child => {
+      if (art || !Array.isArray(child.thumbnails)) return;
+      const thumbnail = child.thumbnails.findLast?.(item => item?.url) || [...child.thumbnails].reverse().find(item => item?.url);
+      if (thumbnail?.url) art = thumbnail.url;
+    });
+    let isAvailable = true;
+    youtubeWalk(renderer, child => {
+      if (child.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT' || child.isAvailable === false) {
+        isAvailable = false;
+      }
+    });
+    items.push({
+      videoId,
+      title,
+      artist,
+      album,
+      duration,
+      durationMs: duration ? duration * 1000 : null,
+      art,
+      isAvailable
+    });
+    seen.add(videoId);
+  });
+  return items.slice(0, Math.max(1, Math.min(30, Number(limit) || 18)));
+}
+
+async function searchYoutubeMusic(query, limit = 18) {
+  const endpoint = 'https://music.youtube.com/youtubei/v1/search?alt=json';
+  const version = '1.' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.01.00';
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Accept': '*/*',
+      'Content-Type': 'application/json',
+      'Origin': 'https://music.youtube.com',
+      'Referer': 'https://music.youtube.com/',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+    },
+    body: JSON.stringify({
+      context: {
+        client: { clientName: 'WEB_REMIX', clientVersion: version, hl: 'en', gl: 'UG' },
+        user: {}
+      },
+      query,
+      params: 'EgWKAQIIAWoMEA4QChADEAQQCRAF'
+    })
+  });
+  if (!response.ok) throw new Error('YouTube Music search returned ' + response.status);
+  const payload = await response.json();
+  return parseYoutubeMusicSearch(payload, limit);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -163,7 +290,8 @@ export default {
         musicbrainz: true,
         musicbrainz_global_rate_limiter: Boolean(env.MUSICBRAINZ_RATE_LIMITER),
         jamendo: Boolean(env.JAMENDO_CLIENT_ID),
-        listenbrainz: Boolean(env.LISTENBRAINZ_USER_TOKEN)
+        listenbrainz: Boolean(env.LISTENBRAINZ_USER_TOKEN),
+        youtube_music_search: true
       }, 200, cors, { 'Cache-Control': 'no-store' });
     }
 
@@ -205,6 +333,25 @@ export default {
       if (target.origin !== 'https://musicbrainz.org') return json({ error: 'Invalid MusicBrainz URL.' }, 400, cors);
       const response = await cachedUpstream(target, 86400, () => fetchMusicBrainz(target, env));
       return copyCors(response, cors, 'public, max-age=86400');
+    }
+
+
+    if (url.pathname === '/youtube-music/search') {
+      const query = String(url.searchParams.get('q') || '').trim().replace(/\\s+/g, ' ');
+      const limit = Math.max(1, Math.min(30, Number(url.searchParams.get('limit')) || 18));
+      if (!query) return json({ results: [] }, 200, cors);
+      if (query.length > 200) return json({ error: 'Search query is too long.' }, 400, cors);
+      const cacheKey = new URL('https://rythm-search-cache.invalid/youtube-music/search');
+      cacheKey.searchParams.set('q', query.toLowerCase());
+      cacheKey.searchParams.set('limit', String(limit));
+      try {
+        const cached = await cachedUpstream(cacheKey, 300, async () =>
+          json({ results: await searchYoutubeMusic(query, limit) }, 200, cors)
+        );
+        return copyCors(cached, cors, 'public, max-age=300');
+      } catch (error) {
+        return json({ error: 'YouTube Music catalogue search is temporarily unavailable.' }, 502, cors);
+      }
     }
 
     return json({ error: 'Not found' }, 404, cors);
