@@ -127,7 +127,7 @@ async function soundcloudOEmbed(url) {
 function soundcloudSlug(value = '') {
   return String(value || '')
     .normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, '-')
@@ -141,7 +141,7 @@ async function soundcloudTrackSearch(query, identity = {}) {
   if (!title || !artist) return [];
 
   const artistSlug = soundcloudSlug(artist);
-  const titleSlug = soundcloudSlug(title.replace(/\\s*\\((?:19|20)\\d{2}[^)]*\\)\\s*$/i, ''));
+  const titleSlug = soundcloudSlug(title.replace(/\s*\((?:19|20)\d{2}[^)]*\)\s*$/i, ''));
   if (!artistSlug || !titleSlug) return [];
 
   const page = 'https://soundcloud.com/' + artistSlug + '/' + titleSlug;
