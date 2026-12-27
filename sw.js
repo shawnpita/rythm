@@ -1,4 +1,4 @@
-const CACHE='rythm-v21-inline-matched-players';
+const CACHE='rythm-v22-unified-youtube-search';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
