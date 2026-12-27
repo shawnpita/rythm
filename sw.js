@@ -1,4 +1,4 @@
-const CACHE='rythm-v34-exact-portfolio-cassette';
+const CACHE='rythm-v35-original-portfolio-cassette';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./cassette-3d.js','./theme.js','./lyrics.js','./rythm-engine.js','./providers.js','./audio-effects.js',
