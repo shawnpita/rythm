@@ -26,11 +26,12 @@ const streamResolver=new StreamResolver({
  onReject:entry=>console.debug('[Rythm resolver] rejected',entry.providerId,entry.reason,entry.candidate?.track?.title||'')
 });
 const PLAYABLE_SOURCES=new Set(['audius','jamendo','archive','openverse','wikimedia','itunes-preview','apple-preview','radio','local']);
+const hasNativeAudio=t=>!!(t&&(t.source==='local'||/^https?:\/\//i.test(t.url||'')||(Array.isArray(t.streamCandidates)&&t.streamCandidates.some(item=>/^https?:\/\//i.test(item.streamUrl||'')))));
 let activeCandidateIndex=0,activeTrackId='';
 async function load(play=true,at=0,candidateIndex=0){
  const t=cur(), id=++loadId; if(!t)return;
  document.body.classList.remove('youtube-active','embedded-active');
- if(!PLAYABLE_SOURCES.has(t.source)&&!t.playable&&!t.url){
+ if(!hasNativeAudio(t)){
   audio.pause();audio.removeAttribute('src');
   return toast('No playable audio source is attached to this result.');
  }
@@ -64,7 +65,7 @@ async function load(play=true,at=0,candidateIndex=0){
 function mix(){const rest=lib.queue.splice(lib.index+1);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}lib.queue.push(...rest)}
 function playList(list,i=0){lib.queue=[...list];lib.index=i;if(lib.shuffle){lib.original=[...list];mix()}load()}
 const P={
- toggle(){if(!cur())return;if(!PLAYABLE_SOURCES.has(cur().source)&&!cur().playable&&!cur().url)return toast('No direct audio stream is attached to this item.');if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos,cur().activeCandidateIndex||0);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
+ toggle(){if(!cur())return;if(!hasNativeAudio(cur()))return toast('No direct audio stream is attached to this item.');if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos,cur().activeCandidateIndex||0);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
  next(auto){if(auto===true&&lib.repeat==='one'){audio.currentTime=0;return audio.play()}if(lib.index<lib.queue.length-1)lib.index++;else if(lib.repeat==='all')lib.index=0;else return;load()},
  prev(){if(!cur())return;if(audio.currentTime>3&&!cur().live)return audio.currentTime=0;lib.index=lib.index?lib.index-1:lib.queue.length-1;load()},
  shuffle(){if(!cur())return toast('Play something first');lib.shuffle=!lib.shuffle;if(lib.shuffle){lib.original=[...lib.queue];mix()}else if(lib.original){const id=cur().id;lib.queue=lib.original;lib.index=Math.max(0,lib.queue.findIndex(t=>t.id===id))}paint();save()},
@@ -99,7 +100,7 @@ function paint(){
 function rows(list,pl){
  const l=lists.push({list,pl})-1;
  return list.length?list.map((t,i)=>{
-  const canPlay=!!t.url||t.playable===true||t.source==='local'||(Array.isArray(t.streamCandidates)&&t.streamCandidates.some(item=>item.streamUrl));
+  const canPlay=hasNativeAudio(t);
   const action=canPlay?'play':t.source==='listenbrainz'?'resolve':'find-full';
   const badge=t.requiresAccount
    ? '<span class="result-badge unavailable">Account-dependent player</span>'
@@ -154,9 +155,9 @@ function render(){
    let result;
    try{result=await searchEverywhere(searchQuery)}catch(error){if(id===renderId)$('#res').innerHTML='<p class="note">'+esc(error?.message||'Search failed. Try again.')+'</p>';return}
    if(id!==renderId)return;
-   const exactTracks=(result.tracks||[]).filter(track=>track.url||track.playable===true);
-   const versions=(result.variants||[]).filter(track=>track.url||track.playable===true);
-   const previews=(result.previews||[]).filter(track=>track.url||track.playable===true);
+   const exactTracks=(result.tracks||[]).filter(hasNativeAudio);
+   const versions=(result.variants||[]).filter(hasNativeAudio);
+   const previews=(result.previews||[]).filter(hasNativeAudio);
    const fullMarkup=exactTracks.length
     ? '<section class="full-results"><h2>Full-length options</h2>'+rows(exactTracks)+'</section>'
     : '';
