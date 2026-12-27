@@ -159,7 +159,68 @@ audio.onplay=audio.onpause=paint;audio.onended=()=>P.next(true);
 audio.onerror=()=>audio.getAttribute('src')&&toast(cur()?.live?'This station is not responding. Try another.':'This track could not be played.');
 if('mediaSession'in navigator)for(const [k,f] of [['play',P.toggle],['pause',()=>audio.pause()],['nexttrack',()=>P.next()],['previoustrack',P.prev]]){try{navigator.mediaSession.setActionHandler(k,f)}catch{}}
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='Enter'&&e.target.matches('[role=button]'))e.target.click();else if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();P.toggle()}else if(e.shiftKey&&e.key==='ArrowRight')P.next();else if(e.shiftKey&&e.key==='ArrowLeft')P.prev()});
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();const b=$('#install');b.hidden=false;b.onclick=()=>{e.prompt();b.hidden=true}});
+let deferredInstallPrompt = null;
+const installButton = $('#install');
+const installHelpDialog = $('#installHelp');
+function showInstallInstructions(){
+ const ua = navigator.userAgent || '';
+ const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+ let steps;
+ if(ios){
+  steps = '<p>On iPhone or iPad, open Rythm in <strong>Safari</strong>, then:</p><ol><li>Tap the <strong>Share</strong> button.</li><li>Scroll down and choose <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong> to finish.</li></ol><p class="eq-note">Some in-app browsers do not offer this option. Open this page directly in Safari.</p>';
+ }else if(/Android/i.test(ua)){
+  steps = '<p>On Android, open Rythm in <strong>Chrome</strong>, then:</p><ol><li>Tap the three-dot menu in the top corner.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li><li>Confirm <strong>Install</strong> or <strong>Add</strong>.</li></ol><p class="eq-note">If the option is missing, open this page in Chrome rather than inside WhatsApp or another app.</p>';
+ }else if(/Edg\//i.test(ua)){
+  steps = '<p>In Microsoft Edge:</p><ol><li>Open the browser menu.</li><li>Choose <strong>Apps</strong>, then <strong>Install this site as an app</strong>.</li><li>Confirm the installation.</li></ol>';
+ }else if(/Chrome|Chromium|CriOS/i.test(ua)){
+  steps = '<p>In Chrome:</p><ol><li>Open the browser menu or the install icon in the address bar.</li><li>Choose <strong>Install Rythm</strong> or <strong>Install page as app</strong>.</li><li>Confirm the installation.</li></ol>';
+ }else if(/Safari/i.test(ua)){
+  steps = '<p>In Safari on macOS, use <strong>File → Add to Dock</strong> where available. On iPhone or iPad, use <strong>Share → Add to Home Screen</strong>.</p>';
+ }else{
+  steps = '<p>Open this page in a browser that supports web app installation. Look in the browser menu or address bar for <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</p><p class="eq-note">Chrome, Edge and Safari on supported Apple devices provide installation options.</p>';
+ }
+ $('#installInstructions').innerHTML = steps;
+ if(!installHelpDialog.open)installHelpDialog.showModal();
+}
+installButton.addEventListener('click', async () => {
+ if(deferredInstallPrompt){
+  const promptEvent = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  try{
+   await promptEvent.prompt();
+   const choice = await promptEvent.userChoice;
+   if(choice?.outcome === 'accepted'){
+    installButton.textContent = 'Installing…';
+    toast('Rythm installation accepted');
+   }else{
+    installButton.textContent = 'Install app';
+    toast('Installation dismissed. You can try again from the browser menu.');
+   }
+  }catch{
+   installButton.textContent = 'Install app';
+   showInstallInstructions();
+  }
+  return;
+ }
+ showInstallInstructions();
+});
+addEventListener('beforeinstallprompt', event => {
+ event.preventDefault();
+ deferredInstallPrompt = event;
+ installButton.disabled = false;
+ installButton.textContent = 'Install app';
+});
+addEventListener('appinstalled', () => {
+ deferredInstallPrompt = null;
+ installButton.textContent = 'Installed';
+ installButton.disabled = true;
+ toast('Rythm is installed on this device');
+});
+const runningInstalled = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if(runningInstalled){
+ installButton.textContent = 'Installed';
+ installButton.disabled = true;
+}
 if('serviceWorker'in navigator){let asked=false;navigator.serviceWorker.register('sw.js').then(reg=>{const offer=()=>{if(reg.waiting&&navigator.serviceWorker.controller){const b=$('#update');b.hidden=false;b.onclick=()=>{asked=true;reg.waiting.postMessage('skip')}}};offer();reg.onupdatefound=()=>reg.installing.addEventListener('statechange',offer)});navigator.serviceWorker.oncontrollerchange=()=>asked&&location.reload()}
 addEventListener('hashchange',render);
 lib={...lib,...await tx('kv','readonly',s=>s.get('lib')).catch(()=>null)};

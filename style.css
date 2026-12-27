@@ -53,3 +53,11 @@ nav{border-right:1px solid #ffffff0c}nav b{color:#f4d8ff}nav a.on{background:lin
 .app-credit strong{color:var(--text);font-weight:700}
 .app-credit span+span:before{content:"·";margin-right:10px;color:var(--hot)}
 @media(max-width:760px){.app-credit{margin:30px 0 12px;padding:16px 8px 4px;font-size:10px}.brand-credit{display:none}}
+
+/* The install action remains visible even before the browser offers a native prompt. */
+.install-action{margin:12px 4px 0;padding:11px 12px;text-align:center;border:1px solid #d765ff72;border-radius:11px;background:linear-gradient(110deg,#5830a0,#bd48d6);color:#fff;font-size:12px;font-weight:800;letter-spacing:.02em;box-shadow:0 8px 24px #9b3cba20}
+.install-action:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.install-action:disabled{opacity:.65;cursor:default;transform:none}
+.install-help .install-instructions{font-size:14px;line-height:1.7;color:var(--text)}
+.install-instructions ol{padding-left:22px}.install-instructions li{margin:8px 0}.install-instructions strong{color:#edbdff}
+@media(max-width:760px){nav .install-action{margin:0 0 0 4px;padding:9px 10px;white-space:nowrap;flex:none;font-size:11px}}

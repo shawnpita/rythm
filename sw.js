@@ -1,4 +1,4 @@
-const V='rythm-v8-brand', FILES=['./','index.html','style.css','app.js','providers.js','manifest.webmanifest','rythm-icon.png','audio-effects.js'];
+const V='rythm-v9-install', FILES=['./','index.html','style.css','app.js','providers.js','manifest.webmanifest','rythm-icon-192.png','rythm-icon.png','audio-effects.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('rythm-')&&x!==V).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 self.addEventListener('message',e=>e.data==='skip'&&skipWaiting());
