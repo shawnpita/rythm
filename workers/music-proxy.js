@@ -156,6 +156,146 @@ async function cachedUpstream(url, maxAgeSeconds, fetcher) {
   return response;
 }
 
+
+function base64UrlBytes(value) {
+  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function base64UrlJson(value) {
+  return base64UrlBytes(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+function decodePkcs8Pem(value) {
+  const pem = String(value || '').replace(/\\n/g, '\n');
+  const body = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '')
+    .replace(/\s+/g, '');
+  if (!body) throw new Error('Apple MusicKit private key is empty.');
+  const raw = atob(body);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes.buffer;
+}
+
+const appleTokenCache = new Map();
+
+async function createAppleMusicDeveloperToken(env, origin) {
+  const keyId = String(env.APPLE_MUSICKIT_KEY_ID || '').trim();
+  const teamId = String(env.APPLE_MUSICKIT_TEAM_ID || '').trim();
+  const privateKeyPem = String(env.APPLE_MUSICKIT_PRIVATE_KEY_P8 || '');
+  if (!keyId || !teamId || !privateKeyPem) {
+    throw new Error('Apple MusicKit is not configured on the shared Rythm service.');
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const cached = appleTokenCache.get(origin);
+  if (cached && cached.expiresAt > now + 60) return cached;
+
+  const expiresAt = now + 12 * 60 * 60;
+  const header = base64UrlJson({ alg: 'ES256', kid: keyId, typ: 'JWT' });
+  const payload = base64UrlJson({
+    iss: teamId,
+    iat: now,
+    exp: expiresAt,
+    origin: [origin]
+  });
+  const signingInput = header + '.' + payload;
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    decodePkcs8Pem(privateKeyPem),
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign']
+  );
+  const signature = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    key,
+    new TextEncoder().encode(signingInput)
+  );
+  const token = signingInput + '.' + base64UrlBytes(signature);
+  const result = { token, expiresAt };
+  appleTokenCache.set(origin, result);
+  return result;
+}
+
+let soundCloudTokenCache = { token: '', expiresAt: 0 };
+
+function soundCloudIsApproved(env) {
+  return env.SOUNDCLOUD_MULTI_CATALOGUE_APPROVED === 'true' &&
+    Boolean(String(env.SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE || '').trim());
+}
+
+async function getSoundCloudAccessToken(env) {
+  const now = Date.now();
+  if (soundCloudTokenCache.token && soundCloudTokenCache.expiresAt > now + 60_000) {
+    return soundCloudTokenCache.token;
+  }
+  const clientId = String(env.SOUNDCLOUD_CLIENT_ID || '').trim();
+  const clientSecret = String(env.SOUNDCLOUD_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) throw new Error('SoundCloud API credentials are not configured.');
+  const basic = btoa(clientId + ':' + clientSecret);
+  const response = await fetch('https://secure.soundcloud.com/oauth/token', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: 'Basic ' + basic
+    },
+    body: new URLSearchParams({ grant_type: 'client_credentials' }),
+    signal: AbortSignal.timeout(5000)
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || !body.access_token) {
+    throw new Error('SoundCloud application authentication failed (' + response.status + ').');
+  }
+  const expiresIn = Math.max(300, Number(body.expires_in) || 3600);
+  soundCloudTokenCache = {
+    token: String(body.access_token),
+    expiresAt: now + Math.min(expiresIn - 60, 50 * 60) * 1000
+  };
+  return soundCloudTokenCache.token;
+}
+
+async function soundCloudHlsForTrack(track, token) {
+  const trackId = track.id || track.urn;
+  if (!trackId || track.access !== 'playable') return '';
+  const response = await fetch(
+    'https://api.soundcloud.com/tracks/' + encodeURIComponent(String(trackId)) + '/streams',
+    {
+      headers: { Accept: 'application/json', Authorization: 'OAuth ' + token },
+      signal: AbortSignal.timeout(3500),
+      cache: 'no-store'
+    }
+  );
+  if (!response.ok) return '';
+  const data = await response.json().catch(() => ({}));
+  const direct = data.hls_aac_160_url || data.hls_aac_96_url ||
+    data.hls_aac_160?.url || data.hls_aac_96?.url || '';
+  if (/^https:\/\/[^/]+\/.*(?:m3u8|manifest)/i.test(direct)) return direct;
+
+  const transcodings = Array.isArray(data) ? data : (data.transcodings || data.data || []);
+  const ordered = [...transcodings].sort((a, b) => {
+    const rank = item => /aac_160|aac-160|aac.*160/i.test(String(item.preset || item.quality || '')) ? 0
+      : /aac_96|aac-96|aac.*96/i.test(String(item.preset || item.quality || '')) ? 1 : 2;
+    return rank(a) - rank(b);
+  });
+  const found = ordered.find(item => {
+    const protocol = String(item.format?.protocol || item.protocol || '').toLowerCase();
+    const mime = String(item.format?.mime_type || item.mime_type || '').toLowerCase();
+    const preset = String(item.preset || '').toLowerCase();
+    return (protocol === 'hls' || /mpegurl|m3u8/.test(mime) || /hls/.test(preset)) &&
+      (mime.includes('aac') || preset.includes('aac') || /aac/i.test(item.quality || ''));
+  });
+  const url = found?.url || '';
+  return /^https:\/\//i.test(url) ? url : '';
+}
+
 async function fetchMusicBrainz(url, env) {
   const headers = {
     Accept: 'application/json',
@@ -417,8 +557,92 @@ export default {
         jamendo: Boolean(env.JAMENDO_CLIENT_ID),
         listenbrainz: Boolean(env.LISTENBRAINZ_USER_TOKEN),
         youtube_music_search: true,
-        youtube_data_api: Boolean(env.YOUTUBE_API_KEY)
+        youtube_data_api: Boolean(env.YOUTUBE_API_KEY),
+        apple_musickit: Boolean(env.APPLE_MUSICKIT_KEY_ID && env.APPLE_MUSICKIT_TEAM_ID && env.APPLE_MUSICKIT_PRIVATE_KEY_P8),
+        soundcloud_approved: soundCloudIsApproved(env),
+        soundcloud_configured: Boolean(env.SOUNDCLOUD_CLIENT_ID && env.SOUNDCLOUD_CLIENT_SECRET)
       }, 200, cors, { 'Cache-Control': 'no-store' });
+    }
+
+
+    if (url.pathname === '/apple/music-token') {
+      if (!origin || cors['Access-Control-Allow-Origin'] === 'null') {
+        return json({ error: 'This Rythm origin is not allowed to request an Apple MusicKit token.' }, 403, cors);
+      }
+      try {
+        const result = await createAppleMusicDeveloperToken(env, origin);
+        return json(result, 200, cors, { 'Cache-Control': 'no-store', Pragma: 'no-cache' });
+      } catch (error) {
+        return json({ error: error?.message || 'Apple MusicKit token generation failed.' }, 503, cors, { 'Cache-Control': 'no-store' });
+      }
+    }
+
+    if (url.pathname === '/soundcloud/status') {
+      const approved = soundCloudIsApproved(env);
+      const configured = Boolean(env.SOUNDCLOUD_CLIENT_ID && env.SOUNDCLOUD_CLIENT_SECRET);
+      return json({
+        approved,
+        configured,
+        ready: approved && configured,
+        state: !approved ? 'approval_required' : (!configured ? 'credentials_required' : 'ready')
+      }, 200, cors, { 'Cache-Control': 'no-store' });
+    }
+
+    if (url.pathname === '/soundcloud/search') {
+      if (!soundCloudIsApproved(env)) {
+        return json({
+          error: 'SoundCloud must explicitly license Rythm’s multi-catalogue on-demand use before this connector can stream.',
+          state: 'approval_required'
+        }, 403, cors, { 'Cache-Control': 'no-store' });
+      }
+      if (!env.SOUNDCLOUD_CLIENT_ID || !env.SOUNDCLOUD_CLIENT_SECRET) {
+        return json({ error: 'SoundCloud API credentials are not configured.', state: 'credentials_required' }, 503, cors);
+      }
+      const query = String(url.searchParams.get('q') || '').trim();
+      const limit = Math.max(1, Math.min(12, Number(url.searchParams.get('limit')) || 8));
+      if (!query) return json({ results: [] }, 200, cors, { 'Cache-Control': 'no-store' });
+      if (query.length > 180) return json({ error: 'Search query is too long.' }, 400, cors);
+      try {
+        const token = await getSoundCloudAccessToken(env);
+        const searchUrl = new URL('https://api.soundcloud.com/tracks');
+        searchUrl.search = new URLSearchParams({
+          q: query,
+          access: 'playable',
+          limit: String(limit),
+          linked_partitioning: 'false'
+        }).toString();
+        const searchResponse = await fetch(searchUrl, {
+          headers: { Accept: 'application/json', Authorization: 'OAuth ' + token },
+          signal: AbortSignal.timeout(5000),
+          cache: 'no-store'
+        });
+        if (!searchResponse.ok) {
+          return json({ error: 'SoundCloud catalogue search failed (' + searchResponse.status + ').' }, 502, cors, { 'Cache-Control': 'no-store' });
+        }
+        const searchData = await searchResponse.json();
+        const tracks = Array.isArray(searchData) ? searchData : (searchData.collection || searchData.data || []);
+        const playable = tracks.filter(track => track && track.access === 'playable' && (track.id || track.urn)).slice(0, limit);
+        const results = await Promise.all(playable.map(async track => {
+          const streamUrl = await soundCloudHlsForTrack(track, token);
+          if (!streamUrl) return null;
+          return {
+            id: String(track.id || track.urn),
+            title: String(track.title || ''),
+            artist: String(track.user?.username || track.publisher_metadata?.artist || 'SoundCloud uploader'),
+            artistName: String(track.user?.username || ''),
+            album: '',
+            durationMs: Number(track.duration) || 0,
+            artwork: String(track.artwork_url || track.user?.avatar_url || '').replace('-large', '-t500x500'),
+            permalink: String(track.permalink_url || ''),
+            streamUrl,
+            isHls: true,
+            attribution: 'SoundCloud · uploaded by ' + String(track.user?.username || 'SoundCloud creator')
+          };
+        }));
+        return json({ results: results.filter(Boolean) }, 200, cors, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        return json({ error: error?.message || 'SoundCloud search is temporarily unavailable.' }, 502, cors, { 'Cache-Control': 'no-store' });
+      }
     }
 
     if (url.pathname === '/jamendo') {
