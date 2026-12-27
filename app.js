@@ -510,6 +510,47 @@ async function resolveAudioSourceForDeck(track){
  }
  return track.url?{src:track.url,isBlob:false,isHls:track.isHls===true}:null;
 }
+function finishMixBlendCrossfade(resolved,finishIdx){
+ if(!crossfadeInProgress)return;
+ if(crossfadeTimer){clearInterval(crossfadeTimer);crossfadeTimer=null}
+ const handoffTime=deckB.currentTime||0;
+ const targetBlob=deckBBlobUrl;
+ deckBBlobUrl=null;
+ // Keep the incoming deck running; only rotate which element is the primary deck.
+ const outgoingDeck=audio;
+ const incomingDeck=deckB;
+ unbindPrimaryAudioEvents(outgoingDeck);
+ audio=incomingDeck;
+ deckB=outgoingDeck;
+ audio.id='audio';
+ deckB.id='audioDeckB';
+ bindPrimaryAudioEvents(audio);
+ deckB.pause();deckB.removeAttribute('src');deckB.load();deckB.volume=0;
+ if(blobUrl&&blobUrl!==targetBlob)URL.revokeObjectURL(blobUrl);
+ blobUrl=targetBlob||null;
+ audio.volume=lib.volume;
+ crossfadeInProgress=false;crossfadeTargetIdx=-1;crossfadeSrc='';crossfadeTargetIsHls=false;
+ lib.index=finishIdx;lib.pos=handoffTime;
+ const swapped=cur();
+ if(swapped){
+  activeTrackId=swapped.id;
+  activeCandidateIndex=Number.isInteger(resolved.candidateIndex)?resolved.candidateIndex:-1;
+  if(activeCandidateIndex>=0){
+   swapped.activeCandidateIndex=activeCandidateIndex;
+   swapped.activeSource=resolved.providerId;
+   swapped.url=resolved.src;
+   swapped.isHls=resolved.isHls===true;
+   swapped.isEphemeral=resolved.isEphemeral===true;
+   swapped.activeAttribution=resolved.attribution||resolved.providerId;
+  }
+ }
+ if(swapped&&!isTransientTrack(swapped)){
+  lib.recent=[swapped,...lib.recent.filter(x=>x.id!==swapped.id)].slice(0,50);
+  if(!swapped.live){lib.stats=recordTrackPlay(lib.stats,swapped.id);renderTopArtists(lastTrendingTracks)}
+ }
+ if(swapped)syncMediaSession({track:swapped,playbackState:'playing',duration:swapped.duration||0,currentTime:handoffTime,forceMetadata:true,forcePosition:true});
+ paint();save();loadLyricsForCurrentTrack(swapped,{allowAutoFetch:autoLyricsEnabled});
+}
 async function startMixBlendCrossfade(fadeSeconds){
  if(!deckB||crossfadeInProgress||!mixBlendEnabled||cur()?.isHls||hlsController)return;
  const nextIdx=getNextQueueIndex();
@@ -519,61 +560,35 @@ async function startMixBlendCrossfade(fadeSeconds){
  crossfadeInProgress=true;crossfadeTargetIdx=nextIdx;
  try{
   const resolved=await resolveAudioSourceForDeck(nextTrack);
-  if(!resolved||resolved.isHls||!crossfadeInProgress||crossfadeTargetIdx!==nextIdx){cancelCrossfade();return}
+  if(!resolved||resolved.isHls||!crossfadeInProgress||crossfadeTargetIdx!==nextIdx){
+   if(resolved?.isBlob)try{URL.revokeObjectURL(resolved.src)}catch{}
+   cancelCrossfade();return;
+  }
   if(deckBBlobUrl)URL.revokeObjectURL(deckBBlobUrl);
   deckBBlobUrl=resolved.isBlob?resolved.src:null;
   crossfadeSrc=resolved.src;crossfadeTargetIsHls=resolved.isHls;
   deckB.preload='auto';deckB.src=resolved.src;deckB.currentTime=0;deckB.volume=0;deckB.muted=audio.muted;
   await deckB.play();
-  const totalMs=Math.max(400,fadeSeconds*1000),startAt=Date.now(),baseVol=lib.volume;
+  if(!crossfadeInProgress||crossfadeTargetIdx!==nextIdx){cancelCrossfade();return}
+  const remainingNow=Number.isFinite(audio.duration)?Math.max(0,audio.duration-audio.currentTime):Math.max(0,fadeSeconds);
+  const baseVol=lib.volume;
+  if(audio.ended||remainingNow<=0.12){
+   deckB.volume=baseVol;
+   finishMixBlendCrossfade(resolved,nextIdx);
+   return;
+  }
+  const totalMs=Math.max(120,Math.min(Math.max(120,fadeSeconds*1000),remainingNow*1000));
+  const startAt=Date.now();
   crossfadeTimer=setInterval(()=>{
+   if(!crossfadeInProgress||crossfadeTargetIdx!==nextIdx){
+    clearInterval(crossfadeTimer);crossfadeTimer=null;return;
+   }
    const ratio=Math.min(1,(Date.now()-startAt)/totalMs);
    const fadeOut=Math.cos(ratio*Math.PI*0.5)*baseVol;
    const fadeIn=Math.sin(ratio*Math.PI*0.5)*baseVol;
    audio.volume=Math.max(0,Math.min(1,fadeOut));
    deckB.volume=Math.max(0,Math.min(1,fadeIn));
-   if(ratio>=1){
-    clearInterval(crossfadeTimer);crossfadeTimer=null;
-    const handoffTime=deckB.currentTime||0;
-    const targetBlob=deckBBlobUrl;
-    const finishIdx=crossfadeTargetIdx;
-    deckBBlobUrl=null;
-    // Promote the already-playing incoming deck instead of restarting its URL
-    // on the old primary element (which introduced a brief audible gap).
-    const outgoingDeck=audio;
-    const incomingDeck=deckB;
-    unbindPrimaryAudioEvents(outgoingDeck);
-    audio=incomingDeck;
-    deckB=outgoingDeck;
-    audio.id='audio';
-    deckB.id='audioDeckB';
-    bindPrimaryAudioEvents(audio);
-    if(blobUrl&&blobUrl!==targetBlob)URL.revokeObjectURL(blobUrl);
-    blobUrl=targetBlob||null;
-    deckB.pause();deckB.removeAttribute('src');deckB.load();deckB.volume=0;
-    audio.volume=lib.volume;
-    crossfadeInProgress=false;crossfadeTargetIdx=-1;crossfadeSrc='';
-    lib.index=finishIdx;lib.pos=handoffTime;
-    const swapped=cur();
-    if(swapped){
-     activeTrackId=swapped.id;
-     activeCandidateIndex=Number.isInteger(resolved.candidateIndex)?resolved.candidateIndex:-1;
-     if(activeCandidateIndex>=0){
-      swapped.activeCandidateIndex=activeCandidateIndex;
-      swapped.activeSource=resolved.providerId;
-      swapped.url=resolved.src;
-      swapped.isHls=resolved.isHls===true;
-      swapped.isEphemeral=resolved.isEphemeral===true;
-      swapped.activeAttribution=resolved.attribution||resolved.providerId;
-     }
-    }
-    if(swapped&&!isTransientTrack(swapped)){
-     lib.recent=[swapped,...lib.recent.filter(x=>x.id!==swapped.id)].slice(0,50);
-     if(!swapped.live){lib.stats=recordTrackPlay(lib.stats,swapped.id);renderTopArtists(lastTrendingTracks)}
-    }
-    if(swapped)syncMediaSession({track:swapped,playbackState:'playing',duration:swapped.duration||0,currentTime:handoffTime,forceMetadata:true,forcePosition:true});
-    paint();save();loadLyricsForCurrentTrack(swapped,{allowAutoFetch:autoLyricsEnabled});
-   }
+   if(ratio>=1)finishMixBlendCrossfade(resolved,nextIdx);
   },30);
  }catch{cancelCrossfade()}
 }
