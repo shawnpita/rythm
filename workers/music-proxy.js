@@ -14,7 +14,7 @@ async function getYoutubeVisitorId() {
       });
       if (!response.ok) return '';
       const html = await response.text();
-      const match = html.match(/ytcfg\\.set\\s*\\(\\s*(\\{[\\s\\S]*?\\})\\s*\\)\\s*;/);
+      const match = html.match(/ytcfg\.set\s*\(\s*(\{[\s\S]*?\})\s*\)\s*;/);
       if (!match) return '';
       return String(JSON.parse(match[1]).VISITOR_DATA || '');
     } catch { return ''; }
