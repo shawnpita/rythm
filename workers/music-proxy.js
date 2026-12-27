@@ -18,7 +18,7 @@ async function getYoutubeClientConfig() {
       });
       if (!response.ok) return { visitorId: '', clientVersion: '' };
       const html = await response.text();
-      const blocks = html.matchAll(/ytcfg\\.set\\s*\\(\\s*(\\{[\\s\\S]*?\\})\\s*\\)\\s*;/g);
+      const blocks = html.matchAll(/ytcfg\.set\s*\(\s*(\{[\s\S]*?\})\s*\)\s*;/g);
       for (const match of blocks) {
         try {
           const config = JSON.parse(match[1]);
