@@ -82,7 +82,7 @@ ListenBrainz recent listening history and MusicBrainz recording metadata provide
 
 ### Apple MusicKit and SoundCloud access
 
-Rythm integrates Apple Music with MusicKit on the Web. The catalogue is searchable from the browser; full playback requires the visitor to authorize Rythm in that browser and have an eligible Apple Music subscription. No Apple device is needed to run the website player. The app owner must enroll in the Apple Developer Program and create a MusicKit private key using Apple's web developer portal. The Worker signs short-lived ES256 developer tokens and never exposes the private key to the browser.
+Rythm integrates Apple Music with MusicKit on the Web. The catalogue is searchable from the browser; full playback requires the visitor to authorize Rythm in that browser and have an eligible Apple Music subscription. No Apple device is needed to run the website player. The app owner must enroll in the Apple Developer Program and create a MusicKit private key using Apple's web developer portal. The Worker signs short-lived ES256 developer tokens and never exposes the private key to the browser. Apple Developer Program web enrollment requires an Apple Account with two-factor authentication and costs 99 USD per year (or local pricing where available). An Apple device is not required to complete web enrollment.
 
 Configure these as **Cloudflare Worker secrets**, not GitHub files or client-side variables:
 
@@ -92,7 +92,7 @@ Configure these as **Cloudflare Worker secrets**, not GitHub files or client-sid
 
 Apple's current country availability list includes Apple Music in Uganda. Rythm defaults to the `ug` storefront; catalogue search and full playback still depend on catalogue and subscription availability.
 
-The SoundCloud connector uses SoundCloud's documented AAC HLS transcodes and a custom Rythm player. It is deliberately locked until SoundCloud gives written permission for Rythm's specific multi-catalogue on-demand use. API credentials by themselves do not grant that permission. After approval and app registration, configure the Worker secrets `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_MULTI_CATALOGUE_APPROVED=true`, and `SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE` using the written approval reference. The Worker refuses to return streams until both the approval flag and license reference are present.
+The SoundCloud connector uses SoundCloud's documented AAC HLS transcodes and a custom Rythm player. It is deliberately locked until SoundCloud gives written permission for Rythm's specific multi-catalogue on-demand use. API credentials by themselves do not grant that permission. SoundCloud currently requires Artist Pro to register API apps; request written content-use approval before paying for Artist Pro, because these are separate requirements. After approval and app registration, configure the Worker secrets `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_MULTI_CATALOGUE_APPROVED=true`, and `SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE` using the written approval reference. The Worker refuses to return streams until both the approval flag and license reference are present.
 
 SoundCloud entries are session-only: Rythm does not save them to persistent likes, playlists, history, downloads or offline cache. The search result and Now Playing screen show the uploader, SoundCloud logo and original track link.
 
