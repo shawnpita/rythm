@@ -35,11 +35,15 @@ const streamResolver=new StreamResolver({
 });
 const hasRythmPlayback=t=>!!(t&&(t.source==='apple-musickit'||t.source==='local'||/^https?:\/\//i.test(t.url||'')||(Array.isArray(t.streamCandidates)&&t.streamCandidates.some(item=>/^https?:\/\//i.test(item.streamUrl||'')))));
 let activeCandidateIndex=0,activeTrackId='';
-let activeAppleTrackId='',appleMuted=false,appleProgressTimer=null,hlsController=null,hlsLibraryPromise=null;
+let activeAppleTrackId='',appleMuted=false,appleProgressTimer=null,appleWasPlaying=false,appleLastPosition=0,appleEndHandledId='',hlsController=null,hlsLibraryPromise=null;
 function stopAppleProgressTimer(){if(appleProgressTimer){clearInterval(appleProgressTimer);appleProgressTimer=null}}
 function syncAppleProgress(){
  if(cur()?.source!=='apple-musickit'){stopAppleProgressTimer();return}
  const state=getAppleMusicSnapshot(),time=state.currentTime,duration=state.duration;
+ if(appleWasPlaying&&!state.isPlaying&&duration>0&&appleLastPosition>=duration-1.4&&appleEndHandledId!==cur()?.id){
+  appleEndHandledId=cur()?.id||'';appleWasPlaying=false;appleLastPosition=0;P.next(true);return;
+ }
+ appleWasPlaying=state.isPlaying;appleLastPosition=time;
  lib.pos=time;$('#now').textContent=$('#npNow').textContent=clock(time);$('#dur').textContent=$('#npDur').textContent=clock(duration);
  $('#seek').value=$('#npSeek').value=duration?Math.max(0,Math.min(1000,time/duration*1000)):0;
  if('mediaSession'in navigator)try{navigator.mediaSession.playbackState=state.isPlaying?'playing':'paused'}catch{}
@@ -72,7 +76,7 @@ async function load(play=true,at=0,candidateIndex=0){
  const t=cur(), id=++loadId; if(!t)return;
  document.body.classList.remove('youtube-active','embedded-active');
  if(t.source==='apple-musickit'){
-  destroyHls();stopAppleProgressTimer();audio.pause();audio.removeAttribute('src');audio.load();activeAppleTrackId=t.id;lib.pos=0;
+  destroyHls();stopAppleProgressTimer();audio.pause();audio.removeAttribute('src');audio.load();activeAppleTrackId=t.id;appleWasPlaying=false;appleLastPosition=0;appleEndHandledId='';lib.pos=0;
   try{
    if(play){await playAppleMusicTrack(t,{proxyBaseUrl:String(window.RYTHM_CONFIG?.PROXY_BASE_URL||''),storefront:'ug'});if(id!==loadId)return;startAppleProgressTimer();}
   }catch(error){if(id!==loadId)return;activeAppleTrackId='';toast('Apple Music needs browser authorization and an eligible Apple Music subscription. '+String(error?.message||'').slice(0,140));paint();return;}
