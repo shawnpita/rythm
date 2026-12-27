@@ -141,3 +141,22 @@ footer#player{grid-area:play;display:block;padding:0;background:#0b0a10;border-t
  .music-result{gap:8px}.music-result-main{flex-basis:calc(100% - 70px)}.result-badge{margin-left:58px}
  .result-attribution{left:68px;max-width:58%}
 }
+
+
+/* Official external music players: provider-hosted playback, no extracted streams. */
+.official-source-card{
+ margin:1.25rem 0;padding:1rem;border:1px solid var(--line,rgba(255,255,255,.12));
+ border-radius:18px;background:var(--surface,rgba(255,255,255,.035));
+}
+.official-source-card h2{margin:0 0 .4rem;font-size:1.05rem}
+.official-source-form{display:flex;gap:.65rem;align-items:stretch}
+.official-source-form input{min-width:0;flex:1}
+.official-source-player{display:grid;gap:.55rem;margin-top:.9rem}
+.official-source-player[hidden]{display:none}
+.official-source-heading{font-size:.9rem;letter-spacing:.02em}
+.official-source-player iframe{display:block;width:100%;max-width:100%;border:0;border-radius:12px;background:#111}
+@media(max-width:600px){
+ .official-source-card{padding:.8rem}
+ .official-source-form{flex-direction:column}
+ .official-source-form button{width:100%}
+}
