@@ -101,6 +101,9 @@ function renderCdCover(playlist,extraClass=''){
  const safeArt=art?esc(art):'';
  return `<div class="cd-cover ${esc(extraClass)}" role="img" aria-label="${esc(playlist?.name||'Playlist')} cover"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy">${art?`<img class="cd-disc-art" src="${safeArt}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="cd-sheen" aria-hidden="true"></span></div>`;
 }
+function renderLikedSongsCdCover(){
+ return '<div class="cd-cover liked-songs-cover" role="img" aria-label="Fixed red compact disc cover for Liked Songs"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="liked-red-disc" aria-hidden="true"></span><img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="cd-sheen" aria-hidden="true"></span></div>';
+}
 function renderSidebarPlaylists(){
  const mount=$('#sidePlaylists');if(!mount)return;
  const currentPl=location.hash.startsWith('#pl/')?location.hash.slice(4):'';
@@ -1246,9 +1249,8 @@ function render(){
  else if(page==='library'){
   const focus=arg;
   const savedPlayable=mergeTrackPools(lib.local,lib.likes).filter(hasRythmPlayback);
-  const plGrid=lib.playlists.length
-   ? `<div class="pl-grid">${lib.playlists.map(p=>`<a class="pl-card" href="#pl/${esc(p.id)}">${renderCdCover(p)}<strong>${esc(p.name)}</strong><span>${p.tracks.length} ${p.tracks.length===1?'track':'tracks'}</span></a>`).join('')}</div>`
-   : '<p class="note">No playlists yet. Create one to build your custom CD jewel case cover.</p>';
+  const likedSongsCard=`<a class="pl-card liked-songs-pl-card" href="#library/likes">${renderLikedSongsCdCover()}<strong>Liked songs</strong><span>${lib.likes.length} ${lib.likes.length===1?'track':'tracks'} · Fixed cover</span></a>`;
+  const plGrid=`<div class="pl-grid">${likedSongsCard}${lib.playlists.map(p=>`<a class="pl-card" href="#pl/${esc(p.id)}">${renderCdCover(p)}<strong>${esc(p.name)}</strong><span>${p.tracks.length} ${p.tracks.length===1?'track':'tracks'}</span></a>`).join('')}</div>`;
   const stackMarkup=renderAlbumStack(mergeTrackPools(lib.recent||[],lib.likes||[]));
   view.innerHTML=`<h1 class="page-title">${focus==='likes'?'Liked songs':focus==='recent'?'Recently played':'Your library'}</h1>
    ${!focus?`<nav class="mobile-lib-pills" aria-label="Library sections"><a href="#library/likes">Liked Songs (${lib.likes.length})</a><a href="#library/recent">Recent (${lib.recent.length})</a></nav>`:`<nav class="mobile-lib-pills" aria-label="Library sections"><a href="#library">All Library</a><a href="#library/${focus==='likes'?'recent':'likes'}">${focus==='likes'?'Recent':'Liked Songs'}</a></nav>`}
