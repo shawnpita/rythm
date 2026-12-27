@@ -500,8 +500,13 @@ async function resolveAudioSourceForDeck(track){
   return {src:url,isBlob:true,isHls:false};
  }
  if(Array.isArray(track.streamCandidates)&&track.streamCandidates.length){
-  const cand=track.streamCandidates.find(item=>item.streamUrl);
-  if(cand)return {src:cand.streamUrl,isBlob:false,isHls:cand.isHls===true};
+  const preferredIndex=Number.isInteger(track.activeCandidateIndex)?track.activeCandidateIndex:0;
+  const candidateIndex=track.streamCandidates[preferredIndex]?.streamUrl?preferredIndex:track.streamCandidates.findIndex(item=>item.streamUrl);
+  const cand=candidateIndex>=0?track.streamCandidates[candidateIndex]:null;
+  if(cand)return {
+   src:cand.streamUrl,isBlob:false,isHls:cand.isHls===true,candidateIndex,
+   providerId:cand.providerId,isEphemeral:cand.isEphemeral===true,attribution:cand.attribution
+  };
  }
  return track.url?{src:track.url,isBlob:false,isHls:track.isHls===true}:null;
 }
@@ -518,7 +523,7 @@ async function startMixBlendCrossfade(fadeSeconds){
   if(deckBBlobUrl)URL.revokeObjectURL(deckBBlobUrl);
   deckBBlobUrl=resolved.isBlob?resolved.src:null;
   crossfadeSrc=resolved.src;crossfadeTargetIsHls=resolved.isHls;
-  deckB.src=resolved.src;deckB.currentTime=0;deckB.volume=0;deckB.muted=audio.muted;
+  deckB.preload='auto';deckB.src=resolved.src;deckB.currentTime=0;deckB.volume=0;deckB.muted=audio.muted;
   await deckB.play();
   const totalMs=Math.max(400,fadeSeconds*1000),startAt=Date.now(),baseVol=lib.volume;
   crossfadeTimer=setInterval(()=>{
@@ -550,6 +555,18 @@ async function startMixBlendCrossfade(fadeSeconds){
     crossfadeInProgress=false;crossfadeTargetIdx=-1;crossfadeSrc='';
     lib.index=finishIdx;lib.pos=handoffTime;
     const swapped=cur();
+    if(swapped){
+     activeTrackId=swapped.id;
+     activeCandidateIndex=Number.isInteger(resolved.candidateIndex)?resolved.candidateIndex:-1;
+     if(activeCandidateIndex>=0){
+      swapped.activeCandidateIndex=activeCandidateIndex;
+      swapped.activeSource=resolved.providerId;
+      swapped.url=resolved.src;
+      swapped.isHls=resolved.isHls===true;
+      swapped.isEphemeral=resolved.isEphemeral===true;
+      swapped.activeAttribution=resolved.attribution||resolved.providerId;
+     }
+    }
     if(swapped&&!isTransientTrack(swapped)){
      lib.recent=[swapped,...lib.recent.filter(x=>x.id!==swapped.id)].slice(0,50);
      if(!swapped.live){lib.stats=recordTrackPlay(lib.stats,swapped.id);renderTopArtists(lastTrendingTracks)}
