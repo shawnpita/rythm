@@ -40,6 +40,66 @@ export class MusicBrainzRateLimiter extends DurableObject {
     super(ctx, env);
     this.queue = Promise.resolve();
     this.lastRequestAt = 0;
+    this.soundCloudTokenPromise = null;
+  }
+
+  async getSoundCloudAccessToken() {
+    if (this.soundCloudTokenPromise) return this.soundCloudTokenPromise;
+    this.soundCloudTokenPromise = (async () => {
+      const now = Date.now();
+      let cached = {};
+      try { cached = await this.ctx.storage.get('soundcloudToken') || {}; } catch {}
+      if (cached.token && Number(cached.expiresAt) > now + 60_000) return cached.token;
+
+      const clientId = String(this.env.SOUNDCLOUD_CLIENT_ID || '').trim();
+      const clientSecret = String(this.env.SOUNDCLOUD_CLIENT_SECRET || '').trim();
+      if (!clientId || !clientSecret) throw new Error('SoundCloud API credentials are not configured.');
+
+      let response = null;
+      let body = {};
+      if (cached.refreshToken) {
+        response = await fetch('https://secure.soundcloud.com/oauth/token', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'refresh_token',
+            client_id: clientId,
+            client_secret: clientSecret,
+            refresh_token: cached.refreshToken
+          }),
+          signal: AbortSignal.timeout(5000)
+        });
+        body = await response.json().catch(() => ({}));
+      }
+      if (!response?.ok || !body.access_token) {
+        const basic = btoa(clientId + ':' + clientSecret);
+        response = await fetch('https://secure.soundcloud.com/oauth/token', {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Authorization: 'Basic ' + basic
+          },
+          body: new URLSearchParams({ grant_type: 'client_credentials' }),
+          signal: AbortSignal.timeout(5000)
+        });
+        body = await response.json().catch(() => ({}));
+      }
+      if (!response?.ok || !body.access_token) {
+        throw new Error('SoundCloud application authentication failed (' + (response?.status || 'unknown') + ').');
+      }
+      const expiresIn = Math.max(300, Number(body.expires_in) || 3600);
+      const next = {
+        token: String(body.access_token),
+        refreshToken: String(body.refresh_token || cached.refreshToken || ''),
+        expiresAt: now + Math.max(60, expiresIn - 90) * 1000
+      };
+      await this.ctx.storage.put('soundcloudToken', next);
+      return next.token;
+    })().finally(() => {
+      this.soundCloudTokenPromise = null;
+    });
+    return this.soundCloudTokenPromise;
   }
 
   async fetch(request) {
@@ -48,6 +108,17 @@ export class MusicBrainzRateLimiter extends DurableObject {
       return json({ error: 'Unsupported internal Durable Object request.' }, 400, {});
     }
     if (url.pathname === '/__internal/soundcloud-token') {
+      if (request.method === 'POST') {
+        try {
+          const token = await this.getSoundCloudAccessToken();
+          return new Response(JSON.stringify({ token }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+          });
+        } catch (error) {
+          return json({ error: error?.message || 'SoundCloud token generation failed.' }, 503, {});
+        }
+      }
       if (request.method === 'GET') {
         const value = await this.ctx.storage.get('soundcloudToken');
         return new Response(JSON.stringify(value || {}), {
@@ -304,6 +375,13 @@ async function writeSoundCloudTokenCache(value, env) {
 }
 
 async function getSoundCloudAccessToken(env) {
+  if (env.MUSICBRAINZ_RATE_LIMITER) {
+    const store = env.MUSICBRAINZ_RATE_LIMITER.getByName('global-musicbrainz');
+    const response = await store.fetch('https://musicbrainz.org/__internal/soundcloud-token', { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.token) throw new Error(data.error || 'Shared SoundCloud authentication failed.');
+    return String(data.token);
+  }
   if (soundCloudTokenPromise) return soundCloudTokenPromise;
   soundCloudTokenPromise = (async () => {
     const now = Date.now();
