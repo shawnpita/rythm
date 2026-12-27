@@ -30,6 +30,7 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
   if(!mount)return {setQueue(){},setVisible(){},playSound(){},destroy(){}};
   let queue=[],queueIndex=0,playing=false,position=0,duration=0;
   let requestedVisible=false,windowStart=0,windowSignature='',instance=null,runtime=null,building=false,buildToken=0;
+  let refreshAfterBuild=false,syncedLocalIndex=-1;
   let windowTracks=[],localIndex=0;
   const colorCache=new Map();
   const keyForWindow=tracks=>tracks.map(cassetteTrackKey).join('||');
@@ -57,10 +58,26 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
   }));
   const applyPlayback=()=>{
     instance?.setPlayback(localIndex,playing,position,duration);
-    instance?.setCurrentIndex(localIndex);
+    if(localIndex!==syncedLocalIndex){
+      instance?.setCurrentIndex(localIndex);
+      syncedLocalIndex=localIndex;
+    }
   };
   const rebuild=async()=>{
-    if(!requestedVisible||building||!queue.length)return;
+    if(!requestedVisible)return;
+    if(!queue.length){
+      buildToken++;
+      instance?.destroy();
+      instance=null;
+      runtime?.remove();
+      runtime=null;
+      windowSignature='';
+      windowTracks=[];
+      localIndex=0;
+      syncedLocalIndex=-1;
+      return;
+    }
+    if(building){refreshAfterBuild=true;return;}
     const token=++buildToken;
     building=true;
     const selected=chooseWindow();
@@ -88,10 +105,17 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
       if(token!==buildToken||!requestedVisible){runtime?.remove();runtime=null;building=false;return;}
       instance=await initCassetteArchive(runtime,windowTracks,localIndex,onSelect,{playing,position,duration});
       windowSignature=signature;
+      syncedLocalIndex=localIndex;
       instance?.setVisible(true);
     }catch(error){
       setCassetteArchiveError(runtime,error?.message||'The 3D cassette could not be rendered.');
-    }finally{building=false;}
+    }finally{
+      building=false;
+      if(refreshAfterBuild&&requestedVisible){
+        refreshAfterBuild=false;
+        rebuild();
+      }
+    }
   };
   const setQueue=(nextQueue,index,options={})=>{
     queue=Array.isArray(nextQueue)?nextQueue:[];
@@ -126,6 +150,8 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
       runtime?.remove();
       runtime=null;
       windowSignature='';
+      syncedLocalIndex=-1;
+      refreshAfterBuild=false;
       colorCache.clear();
     }
   };
@@ -422,6 +448,7 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     await Promise.all(BACK_GIF_SRC.map((src, idx_) => new Promise(res => {
       if (!src) { BACK_IMG[idx_] = null; return res(); }
       const img = new Image();
+      img.crossOrigin = 'anonymous';
       img.onload = () => {
         BACK_IMG[idx_] = img;
         img.style.cssText = 'position:absolute;top:0;left:0;width:2px;height:2px;opacity:0.01;pointer-events:none;transform:translateZ(0);will-change:transform;';
