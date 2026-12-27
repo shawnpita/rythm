@@ -34,7 +34,7 @@ let activeTop10Index=0;
 let isPlaylistQueue=false;
 let swRegistration=null, waitingSw=null;
 let storageStatus={persisted:false,usageMB:0,quotaMB:0,checked:false,supported:typeof navigator!=='undefined'&&!!navigator.storage};
-let crossfadeInProgress=false, crossfadeTimer=null, deckBBlobUrl=null, crossfadeTargetIdx=-1, crossfadeSrc='', crossfadeTargetIsHls=false;
+let crossfadeInProgress=false, crossfadeTimer=null, deckBBlobUrl=null, crossfadeTargetIdx=-1, crossfadeSrc='', crossfadeTargetIsHls=false, crossfadeBlockedTargetId='';
 let lastAccentArt='', lastBackdropArt='', activeNpBgLayer='A';
 let lastMediaTrackKey='', lastPositionSyncMs=0;
 const AUDIO_ACCEPT='audio/*,.mp3,.mpga,.mpeg,.m4a,.m4b,.m4p,.m4r,.aac,.wav,.wave,.flac,.ogg,.oga,.opus,.webm,.aiff,.aif,.aifc,.caf,.alac,.amr,.awb,.wma,.3gp,.3ga,.ac3,.mp4,.spx';
@@ -586,7 +586,7 @@ async function startMixBlendCrossfade(fadeSeconds){
  const nextIdx=getNextQueueIndex();
  if(nextIdx<0||nextIdx===lib.index)return;
  const nextTrack=lib.queue[nextIdx];
- if(!nextTrack||nextTrack.live||nextTrack.source==='apple-musickit'||nextTrack.isHls)return;
+ if(!nextTrack||nextTrack.live||nextTrack.source==='apple-musickit'||nextTrack.isHls||crossfadeBlockedTargetId===nextTrack.id)return;
  crossfadeInProgress=true;crossfadeTargetIdx=nextIdx;
  try{
   const resolved=await resolveAudioSourceForDeck(nextTrack);
@@ -595,7 +595,7 @@ async function startMixBlendCrossfade(fadeSeconds){
    cancelCrossfade();return;
   }
   if(soundEffects.isAttached(deckB)&&!soundEffects.canProcessSource(resolved.src)){
-   cancelCrossfade();return;
+   crossfadeBlockedTargetId=nextTrack.id;cancelCrossfade();return;
   }
   if(deckBBlobUrl)URL.revokeObjectURL(deckBBlobUrl);
   deckBBlobUrl=resolved.isBlob?resolved.src:null;
@@ -687,6 +687,7 @@ const P={
  },
  next(auto){
   if(!lib.queue.length)return;
+  crossfadeBlockedTargetId='';
   ensureAudioPlaybackSession();
   cancelCrossfade();
   if(auto===true&&lib.repeat==='one'){
