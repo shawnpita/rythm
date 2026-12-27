@@ -162,3 +162,12 @@ footer#player{grid-area:play;display:block;padding:0;background:#0b0a10;border-t
 }
 
 
+
+
+/* Provider attribution stays visible inside Rythm's own player. */
+.np-provider-credit[hidden]{display:none!important}
+.np-provider-credit{display:flex;align-items:center;justify-content:center;gap:9px;margin:0 auto 14px;color:#ddd;font-size:11px;text-decoration:none;opacity:.9}
+.np-provider-credit img{display:block;width:auto;height:18px;max-width:118px;object-fit:contain}
+.soundcloud-attribution{display:inline-flex;align-items:center;gap:7px;margin-top:7px;color:var(--muted,#aaa);font-size:11px;text-decoration:none}
+.soundcloud-attribution img{width:76px;height:18px;object-fit:contain;background:#181818;border-radius:4px;padding:3px}
+.soundcloud-attribution:hover,.np-provider-credit:hover{opacity:1;text-decoration:underline}
