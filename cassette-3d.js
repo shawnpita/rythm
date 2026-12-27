@@ -123,6 +123,18 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
     playing=options.playing===true;
     position=Math.max(0,Number(options.position)||0);
     duration=Math.max(0,Number(options.duration)||0);
+    if(!queue.length){
+      buildToken++;
+      instance?.destroy();
+      instance=null;
+      runtime?.remove();
+      runtime=null;
+      windowSignature='';
+      windowTracks=[];
+      localIndex=0;
+      syncedLocalIndex=-1;
+      return;
+    }
     if(!requestedVisible)return;
     const selected=chooseWindow();
     const signature=keyForWindow(selected.tracks);
