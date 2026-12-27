@@ -30,28 +30,28 @@ test('uses explicit preview only when no full source passes', async () => {
 });
 
 
-test('keeps remixes and covers in a separate alternate-version collection', async () => {
+test('keeps playable remixes and covers in a separate alternate-version collection', async () => {
   const resolver = new StreamResolver({
     identityLookup: async () => ({ title: 'Moonlight', artist: 'Castlebeat', durationMs: 210000, isrcs: [] }),
     providers: [{
-      id: 'youtube',
+      id: 'audius',
       priority: 1,
       search: async () => [
         {
-          providerId: 'youtube',
-          youtubeVideoId: 'abcdefghijk',
+          providerId: 'audius',
+          streamUrl: 'https://audio.test/moonlight.mp3',
           title: 'Moonlight',
           artist: 'Castlebeat',
           durationMs: 210000,
-          track: { youtubeVideoId: 'abcdefghijk', title: 'Moonlight', artist: 'Castlebeat', durationMs: 210000 }
+          track: { id: 'original', title: 'Moonlight', artist: 'Castlebeat', url: 'https://audio.test/moonlight.mp3' }
         },
         {
-          providerId: 'youtube',
-          youtubeVideoId: 'lmnopqrstuv',
+          providerId: 'audius',
+          streamUrl: 'https://audio.test/moonlight-slowed.mp3',
           title: 'Moonlight (Slowed + Reverb)',
           artist: 'Castlebeat',
           durationMs: 235000,
-          track: { youtubeVideoId: 'lmnopqrstuv', title: 'Moonlight (Slowed + Reverb)', artist: 'Castlebeat', durationMs: 235000 }
+          track: { id: 'slowed', title: 'Moonlight (Slowed + Reverb)', artist: 'Castlebeat', url: 'https://audio.test/moonlight-slowed.mp3' }
         }
       ]
     }]
@@ -60,7 +60,7 @@ test('keeps remixes and covers in a separate alternate-version collection', asyn
   assert.equal(result.tracks.length, 1);
   assert.equal(result.variants.length, 1);
   assert.equal(result.variants[0].versionType, 'Slowed / reverb');
-  assert.equal(result.variants[0].youtubeVideoId, 'lmnopqrstuv');
+  assert.equal(result.variants[0].url, 'https://audio.test/moonlight-slowed.mp3');
 });
 
 test('does not wait for a slow identity lookup before searching providers', async () => {
@@ -115,20 +115,20 @@ test('caches repeated searches and avoids duplicate provider requests', async ()
 });
 
 
-test('does not make an unnecessary preview request when alternate full versions exist', async () => {
+test('does not request a preview when a playable alternate version exists', async () => {
   let previewCalls = 0;
   const resolver = new StreamResolver({
     identityLookup: async () => ({ title: 'Song', artist: 'Artist', durationMs: 180000, isrcs: [] }),
     providers: [{
-      id: 'youtube',
+      id: 'audius',
       priority: 1,
       search: async () => [{
-        providerId: 'youtube',
-        youtubeVideoId: 'abcdefghijk',
+        providerId: 'audius',
+        streamUrl: 'https://audio.test/song-slowed.mp3',
         title: 'Song (Slowed)',
         artist: 'Artist',
         durationMs: 200000,
-        track: { youtubeVideoId: 'abcdefghijk', title: 'Song (Slowed)', artist: 'Artist', durationMs: 200000 }
+        track: { id: 'slowed', title: 'Song (Slowed)', artist: 'Artist', durationMs: 200000, url: 'https://audio.test/song-slowed.mp3' }
       }]
     }],
     previewProvider: {
@@ -140,103 +140,57 @@ test('does not make an unnecessary preview request when alternate full versions 
   });
   const result = await resolver.search('Song by Artist');
   assert.equal(result.variants.length, 1);
+  assert.equal(result.variants[0].url, 'https://audio.test/song-slowed.mp3');
   assert.equal(previewCalls, 0);
 });
 
-
-test('accepts a SoundCloud oEmbed candidate as a full in-app result', async () => {
+test('rejects embed-only and video-only candidates from native playback results', async () => {
   const resolver = new StreamResolver({
-    identityLookup: async () => ({
-      title: 'Moonlight',
-      artist: 'Castlebeat',
-      durationMs: 239000,
-      isrcs: []
-    }),
+    identityLookup: async () => ({ title: 'Moonlight', artist: 'Castlebeat', durationMs: 239000, isrcs: [] }),
     providers: [{
-      id: 'soundcloud',
+      id: 'legacy-platform',
       priority: 1,
-      search: async () => [{
-        providerId: 'soundcloud',
-        title: 'Moonlight',
-        artist: 'CASTLEBEAT',
-        embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
-        embedProvider: 'SoundCloud',
-        embedHeight: 450,
-        track: {
-          id: 'soundcloud:https://soundcloud.com/castlebeat/moonlight',
+      search: async () => [
+        {
+          providerId: 'legacy-platform',
           title: 'Moonlight',
-          artist: 'CASTLEBEAT',
+          artist: 'Castlebeat',
           embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
-          embedProvider: 'SoundCloud',
-          embedHeight: 450,
-          page: 'https://soundcloud.com/castlebeat/moonlight'
+          track: { title: 'Moonlight', artist: 'Castlebeat' }
+        },
+        {
+          providerId: 'legacy-platform',
+          title: 'Moonlight',
+          artist: 'Castlebeat',
+          youtubeVideoId: 'abcdefghijk',
+          track: { title: 'Moonlight', artist: 'Castlebeat', youtubeVideoId: 'abcdefghijk' }
         }
-      }]
+      ]
     }]
   });
-  const result = await resolver.search({
-    rawQuery: 'Moonlight by Castlebeat',
-    title: 'Moonlight',
-    artist: 'Castlebeat'
-  });
-  assert.equal(result.tracks.length, 1);
-  assert.equal(result.tracks[0].source, 'soundcloud');
-  assert.equal(result.tracks[0].embedProvider, 'SoundCloud');
-  assert.equal(result.tracks[0].embedHeight, 450);
-  assert.match(result.tracks[0].embedUrl, /w\.soundcloud\.com\/player/);
+  const result = await resolver.search({ rawQuery: 'Moonlight by Castlebeat', title: 'Moonlight', artist: 'Castlebeat' });
+  assert.equal(result.tracks.length, 0);
+  assert.equal(result.variants.length, 0);
+  assert.equal(result.previews.length, 0);
 });
 
-test('accepts a strongly matched official YouTube result with a different video runtime as an alternate', async () => {
-  const { scorePlatformAlternative } = await import('../streaming/matching.js');
-  const match = scorePlatformAlternative(
-    { title: 'Moonlight', artist: 'Castlebeat' },
-    {
-      title: 'CASTLEBEAT - Moonlight (Official Video)',
-      artist: 'Spirit Goth',
-      youtubeVideoId: 'abcdefghijk'
-    }
-  );
-  assert.equal(match.accepted, true);
-  assert.equal(match.version.label, 'YouTube version');
-});
-
-test('rejects a YouTube video with the same title but unrelated artist', async () => {
-  const { scorePlatformAlternative } = await import('../streaming/matching.js');
-  const match = scorePlatformAlternative(
-    { title: 'Moonlight', artist: 'Castlebeat' },
-    { title: 'Moonlight', artist: 'Unrelated Channel', youtubeVideoId: 'abcdefghijk' }
-  );
-  assert.equal(match.accepted, false);
-});
-
-
-test('retries SoundCloud with the canonical artist when the user typed plain text', async () => {
+test('retries direct-stream providers with canonical metadata after a plain-text search', async () => {
   let calls = 0;
   const resolver = new StreamResolver({
-    identityLookup: async () => ({
-      title: 'Moonlight',
-      artist: 'Castlebeat',
-      durationMs: 239000,
-      isrcs: []
-    }),
+    identityLookup: async () => ({ title: 'Moonlight', artist: 'Castlebeat', durationMs: 239000, isrcs: [] }),
     providers: [{
-      id: 'soundcloud',
-      priority: 5,
+      id: 'audius',
+      priority: 0,
       search: async (query, identity) => {
         calls++;
         if (!identity.artist) return [];
         return [{
-          providerId: 'soundcloud',
+          providerId: 'audius',
           title: 'Moonlight',
-          artist: 'CASTLEBEAT',
-          embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
-          embedProvider: 'SoundCloud',
-          track: {
-            title: 'Moonlight',
-            artist: 'CASTLEBEAT',
-            embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
-            embedProvider: 'SoundCloud'
-          }
+          artist: 'Castlebeat',
+          streamUrl: 'https://audio.test/moonlight.mp3',
+          durationMs: 239000,
+          track: { title: 'Moonlight', artist: 'Castlebeat', url: 'https://audio.test/moonlight.mp3' }
         }];
       }
     }]
@@ -244,5 +198,6 @@ test('retries SoundCloud with the canonical artist when the user typed plain tex
   const result = await resolver.search('Moonlight Castlebeat');
   assert.equal(calls, 2);
   assert.equal(result.tracks.length, 1);
-  assert.equal(result.tracks[0].source, 'soundcloud');
+  assert.equal(result.tracks[0].source, 'audius');
+  assert.equal(result.tracks[0].url, 'https://audio.test/moonlight.mp3');
 });
