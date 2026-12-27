@@ -7,7 +7,7 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 - `/jamendo`: forwards safe read-only track-search/chart parameters and adds the Jamendo Client ID from a private Worker secret.
 - `/listenbrainz/lookup`: performs an authenticated recording metadata lookup with one shared ListenBrainz token. It returns MBIDs/metadata only, never audio.
 - `/musicbrainz`: adds the descriptive User-Agent and sends every visitor's lookup through one global SQLite-backed Durable Object queue, spaced at 1.2 seconds per request.
-- `/health`: reports which shared integrations are configured, without revealing secret values.
+- `/health`: reports configured integrations without revealing secrets. `musicbrainz_global_rate_limiter: true` confirms the shared Durable Object binding is deployed.
 
 ## One-time setup
 
