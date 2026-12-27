@@ -263,7 +263,7 @@ async function getSoundCloudAccessToken(env) {
 }
 
 async function soundCloudHlsForTrack(track, token) {
-  const trackId = track.id || track.urn;
+  const trackId = track.urn || track.id;
   if (!trackId || track.access !== 'playable') return '';
   const response = await fetch(
     'https://api.soundcloud.com/tracks/' + encodeURIComponent(String(trackId)) + '/streams',
@@ -276,7 +276,9 @@ async function soundCloudHlsForTrack(track, token) {
   if (!response.ok) return '';
   const data = await response.json().catch(() => ({}));
   const direct = data.hls_aac_160_url || data.hls_aac_96_url ||
-    data.hls_aac_160?.url || data.hls_aac_96?.url || '';
+    data.hls_aac_160?.url || data.hls_aac_96?.url ||
+    data.transcodings?.find(item => /aac_160/.test(String(item.preset || '')))?.url ||
+    data.transcodings?.find(item => /aac_96/.test(String(item.preset || '')))?.url || '';
   if (/^https:\/\/[^/]+\/.*(?:m3u8|manifest)/i.test(direct)) return direct;
 
   const transcodings = Array.isArray(data) ? data : (data.transcodings || data.data || []);
@@ -620,13 +622,13 @@ export default {
           return json({ error: 'SoundCloud catalogue search failed (' + searchResponse.status + ').' }, 502, cors, { 'Cache-Control': 'no-store' });
         }
         const searchData = await searchResponse.json();
-        const tracks = Array.isArray(searchData) ? searchData : (searchData.collection || searchData.data || []);
+        const tracks = Array.isArray(searchData) ? searchData : (searchData.collection || searchData.data || searchData.tracks || []);
         const playable = tracks.filter(track => track && track.access === 'playable' && (track.id || track.urn)).slice(0, limit);
         const results = await Promise.all(playable.map(async track => {
           const streamUrl = await soundCloudHlsForTrack(track, token);
           if (!streamUrl) return null;
           return {
-            id: String(track.id || track.urn),
+            id: String(track.urn || track.id),
             title: String(track.title || ''),
             artist: String(track.user?.username || track.publisher_metadata?.artist || 'SoundCloud uploader'),
             artistName: String(track.user?.username || ''),
