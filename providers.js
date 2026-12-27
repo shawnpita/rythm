@@ -264,7 +264,8 @@ export const openverseAudio = {
       attribution: item.attribution || [item.title, item.creator, item.license].filter(Boolean).join(' · '),
       page: item.foreign_landing_url || item.detail_url || '',
       url: item.url,
-      download: ''
+      // Openverse results are already filtered to CC BY, CC BY-SA, CC0 or public domain.
+      download: item.url
     }));
   }
 };
@@ -321,7 +322,8 @@ export const wikimediaAudio = {
         attribution: String(meta.Artist?.value || meta.Credit?.value || 'Wikimedia Commons contributor').replace(/<[^>]*>/g, '').trim(),
         page: 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g, '_')),
         url: audioUrl,
-        download: ''
+        // The Commons results above are filtered to permissive CC BY/CC BY-SA or public-domain items.
+        download: audioUrl
       };
     }).filter(Boolean);
   }
