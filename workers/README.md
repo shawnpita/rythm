@@ -7,7 +7,8 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 - `/jamendo`: forwards safe read-only track-search/chart parameters and adds the Jamendo Client ID from a private Worker secret.
 - `/listenbrainz/lookup`: performs an authenticated recording metadata lookup with one shared ListenBrainz token. It returns MBIDs/metadata only, never audio.
 - `/musicbrainz`: adds the descriptive User-Agent and sends every visitor's lookup through one global SQLite-backed Durable Object queue, spaced at 1.2 seconds per request.
-- `/youtube-music/search`: searches the public YouTube Music catalogue without user sign-in and returns song metadata plus video IDs for playback through YouTube's official embedded player. Search responses are cached for five minutes. Rythm does not extract, proxy, download, or re-host YouTube audio.
+- `/youtube/search`: optional official YouTube Data API search. It returns only public, embeddable videos after checking video status and runtime. Results are cached for six hours; enable it by setting the private Worker secret `YOUTUBE_API_KEY`. Playback remains in YouTube's official embedded player.
+- `/youtube-music/search`: a best-effort YouTube Music catalogue metadata route. It does not provide audio and may change because it uses an undocumented web-client interface. Playback remains in YouTube's official embedded player.
 - `/health`: reports configured integrations without revealing secrets. `musicbrainz_global_rate_limiter: true` confirms the shared Durable Object binding is deployed.
 
 ## One-time setup
@@ -28,9 +29,19 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 5. In Cloudflare, open the deployed Worker, then go to **Settings → Variables and Secrets**. Add:
    - Secret `JAMENDO_CLIENT_ID` — required for Jamendo.
    - Secret `LISTENBRAINZ_USER_TOKEN` — optional; enables the shared ListenBrainz identity lookup.
+   - Secret `YOUTUBE_API_KEY` — optional; enables official YouTube Data API catalogue search.
    Use the **Secret** type for both. Do not store these values in build variables, GitHub files, or `runtime-config.js`. Select **Deploy** after saving the secrets.
 6. The app-wide public Worker URL is set in `runtime-config.js` as `PROXY_BASE_URL`. Every Rythm visitor uses that same service; no listener needs to configure credentials.
-7. Visit the Worker URL followed by `/health`. It should return `musicbrainz: true`, `jamendo: true` after adding the Jamendo secret, and `listenbrainz: true` only when the optional ListenBrainz token is configured.
+7. Visit the Worker URL followed by `/health`. It should return `musicbrainz: true`, `jamendo: true` after adding the Jamendo secret, `listenbrainz: true` only when the optional ListenBrainz token is configured, and `youtube_data_api: true` when the optional YouTube key is configured.
+
+## Optional official YouTube catalogue search
+
+1. In Google Cloud Console, create or select a project and enable **YouTube Data API v3**.
+2. Create an API key and restrict it to the YouTube Data API v3. Do not put the key in the website, `runtime-config.js`, or GitHub.
+3. Add it to the Rythm Cloudflare Worker as a Secret named `YOUTUBE_API_KEY`, then deploy the Worker.
+4. Check `/health` for `youtube_data_api: true`.
+
+The official route calls `search.list` and `videos.list`, verifies that a result is public and embeddable, and returns metadata only. The default search quota is 100 `search.list` calls per day; the Worker caches query results for six hours to reduce repeat usage. The actual video is always played by YouTube's official iframe player, which applies YouTube's ads, age/region rules and availability. This route does not extract an audio stream.
 
 ## YouTube Music search notes
 
