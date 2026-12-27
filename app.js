@@ -141,7 +141,7 @@ function officialEmbedFor(input){
 
 async function searchEverywhere(query){
  const result=await streamResolver.search(query);
- return {tracks:result.tracks||[],previews:result.previews||[],status:result.status||[]};
+ return {canonical:result.canonical,tracks:result.tracks||[],previews:result.previews||[],status:result.status||[]};
 }
 let renderId=0;
 async function fill(sel,fn){const id=renderId,el=$(sel);el.innerHTML='<p class="note">Loading…</p>';try{const data=await fn();if(id===renderId){el.innerHTML=rows(data);paint()}}catch(e){if(id===renderId)el.innerHTML=`<p class="note">${esc(navigator.onLine?e.message:'You are offline')}. Try again shortly.</p>`}}
@@ -189,6 +189,35 @@ function render(){
    const fullMarkup=result.tracks.length?rows(result.tracks):'<p class="note">No verified full-length stream was found in the free catalogues for this exact recording.</p>';
    const previewMarkup=result.previews.length?'<section class="preview-results"><h2>Preview fallback</h2><p class="note">These are short previews, not complete songs.</p>'+rows(result.previews)+'</section>':'';
    $('#res').innerHTML=fullMarkup+previewMarkup;
+   // MusicBrainz recording relationships can provide official, embeddable
+   // platform links without requiring listeners to paste a URL.
+   const identity=result.canonical;
+   const embeds=[];
+   if(identity?.mbid) for(const relation of identity.urls||[]){
+    const parsed=officialEmbedFor(relation.url);
+    if(!parsed.error && !embeds.some(item=>item.src===parsed.src)) embeds.push(parsed);
+   }
+   if(embeds.length){
+    const section=document.createElement('section');section.className='official-source-card';
+    const heading=document.createElement('h2');heading.textContent='Play in Rythm';
+    const description=document.createElement('p');description.className='note';
+    description.textContent='Official players linked to '+identity.title+' — '+identity.artist+'. Availability and full playback depend on the provider.';
+    section.append(heading,description);
+    const mount=document.createElement('div');mount.className='official-source-player';mount.hidden=true;
+    for(const item of embeds){
+     const button=document.createElement('button');button.type='button';button.textContent='Play with '+item.provider;
+     button.onclick=()=>{
+      audio.pause();mount.replaceChildren();
+      const label=document.createElement('strong');label.textContent=item.provider+' official player';
+      const frame=document.createElement('iframe');frame.title=item.provider+' official music player';frame.src=item.src;
+      frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='autoplay; encrypted-media; picture-in-picture; web-share';frame.allowFullscreen=true;frame.style.height=item.height+'px';
+      const note=document.createElement('p');note.className='note';note.textContent=item.note;
+      mount.append(label,frame,note);mount.hidden=false;
+     };
+     section.append(button);
+    }
+    section.append(mount);$('#res').prepend(section);
+   }
    paint();
   };
  }
