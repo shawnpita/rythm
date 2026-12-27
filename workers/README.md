@@ -7,6 +7,7 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 - `/jamendo`: forwards safe read-only track-search/chart parameters and adds the Jamendo Client ID from a private Worker secret.
 - `/listenbrainz/lookup`: performs an authenticated recording metadata lookup with one shared ListenBrainz token. It returns MBIDs/metadata only, never audio.
 - `/musicbrainz`: adds the descriptive User-Agent and sends every visitor's lookup through one global SQLite-backed Durable Object queue, spaced at 1.2 seconds per request.
+- `/soundcloud/oembed`: validates a public artist/track URL with SoundCloud's official oEmbed endpoint, returns a validated `w.soundcloud.com/player` URL, and caches it for six hours. No SoundCloud stream URL is extracted or re-hosted.
 - `/youtube/search`: optional official YouTube Data API search. It returns only public, embeddable videos after checking video status and runtime. Results are cached for six hours; enable it by setting the private Worker secret `YOUTUBE_API_KEY`. Playback remains in YouTube's official embedded player.
 - `/youtube-music/search`: a best-effort YouTube Music catalogue metadata route. It does not provide audio and may change because it uses an undocumented web-client interface. Playback remains in YouTube's official embedded player.
 - `/health`: reports configured integrations without revealing secrets. `musicbrainz_global_rate_limiter: true` confirms the shared Durable Object binding is deployed.
