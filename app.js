@@ -239,7 +239,21 @@ function render(){
    const emptyMarkup=!fullMarkup&&!versionMarkup&&!previewMarkup
     ? '<p class="note">No direct-play source matched this recording in the connected catalogues. Try a different title spelling or search for an alternate version.</p>'
     : '';
-   $('#res').innerHTML=fullMarkup+versionMarkup+previewMarkup+emptyMarkup;
+   $('#res').innerHTML=fullMarkup+versionMarkup+previewMarkup+emptyMarkup+'<section id="appleMusicSearch" class="account-players"><h2>Apple Music catalogue</h2><p class="note">Loading catalogue results…</p></section>';
+   paint();
+   try{
+    const appleTracks=await searchAppleMusicTracks(searchQuery,{proxyBaseUrl:sharedMusicApi,storefront:'ug'});
+    if(id!==renderId)return;
+    const target=$('#appleMusicSearch');
+    if(target)target.innerHTML=appleTracks.length
+      ? '<h2>Apple Music catalogue</h2><p class="note">Full-song playback requires an Apple Music subscription and a one-time browser sign-in. No Apple device is needed.</p>'+rows(appleTracks)
+      : '<h2>Apple Music catalogue</h2><p class="note">No matching Apple Music songs were returned.</p>';
+    paint();
+   }catch(error){
+    if(id!==renderId)return;
+    const target=$('#appleMusicSearch');
+    if(target)target.innerHTML='<h2>Apple Music catalogue</h2><p class="note">Not connected yet. Open Providers to finish the MusicKit setup.</p>';
+   }
 
   };
  }
@@ -248,14 +262,26 @@ function render(){
  else if(page==='settings'){
   const sharedProxy=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
   view.innerHTML=`<h1>Rythm music network</h1>
-   <p class="note">Rythm uses a single native audio engine. Listeners do not need to create provider accounts, enter usernames or paste API keys on their devices.</p>
-   <section class="settings-card"><h2>Native audio catalogues</h2><p><strong>Audius</strong> — direct artist-uploaded audio streams.</p><p><strong>Jamendo</strong> — full tracks under Creative Commons licences, through Rythm's shared private API connection.</p><p><strong>Internet Archive</strong> — public-domain and approved Creative Commons recordings with a known runtime.</p><p><strong>Openverse</strong> — openly licensed audio search.</p><p><strong>Wikimedia Commons</strong> — freely licensed audio with creator and licence details.</p><p><strong>Apple previews</strong> — short samples only, clearly labelled as previews.</p><p>Every playable result uses Rythm's own audio engine. A result without a direct audio stream is never shown as playable.</p></section>
-   <section class="settings-card"><h2>Expanding the catalogue</h2><p><strong>SoundCloud</strong> — its developer API supports AAC HLS streams for custom audio players. However, SoundCloud must explicitly approve use in a multi-catalogue on-demand service. Rythm keeps this connector inactive until that approval is obtained; no SoundCloud iframe is used as a substitute.</p><p><a href="https://help.soundcloud.com/hc/en-us/articles/115003446727-SoundCloud-Public-APIs" target="_blank" rel="noopener">Request SoundCloud API access ↗</a></p><p><strong>YouTube / YouTube Music</strong> — not used as audio-only sources. Rythm will not extract audio from video players.</p><p><strong>Artist-supplied music</strong> — rights-holders can provide audio files or approved stream URLs directly, with attribution and permission.</p></section>
-   <section class="settings-card"><h2>Recording identity</h2><p><strong>MusicBrainz</strong> helps identify the exact recording, duration, release and artist. <strong>ListenBrainz</strong> may contribute recording metadata. Neither service supplies audio.</p><p>Search separates exact recordings from playable remixes, covers, live takes, acoustic versions and slowed or sped-up edits.</p></section>
-   <section class="settings-card"><h2>Shared provider connection</h2><p id="sharedMusicStatus" class="provider-status">${sharedProxy?'Checking Rythm shared services…':'The shared music service has not been connected yet. Audius, Internet Archive, Openverse and Wikimedia searches can still work without it.'}</p><p>The shared connection supplies Jamendo search, cached responses and recording identity metadata. Credentials stay private on the Cloudflare Worker.</p><p><a href="https://github.com/shawnpita/rythm/blob/main/workers/README.md" target="_blank" rel="noopener">Open the setup guide ↗</a></p></section>`;
+   <p class="note">Rythm uses one player interface. Apple Music can be connected in a desktop or mobile browser; no Apple hardware is required.</p>
+   <section class="settings-card"><h2>Apple Music on the web</h2><p id="appleMusicStatus" class="provider-status">Checking the private MusicKit connection…</p><p>Full-length playback requires an active Apple Music subscription and a one-time sign-in in this browser. You do not need an iPhone, iPad or Mac for the browser player.</p><button type="button" data-apple-connect>Connect Apple Music</button><p><a href="https://developer.apple.com/programs/enroll/" target="_blank" rel="noopener">Apple Developer Program enrollment ↗</a></p><p class="note">The shared Worker requires three private secrets: APPLE_MUSICKIT_KEY_ID, APPLE_MUSICKIT_TEAM_ID and APPLE_MUSICKIT_PRIVATE_KEY_P8. Never put the .p8 private key in GitHub or this chat.</p></section>
+   <section class="settings-card"><h2>Native audio catalogues</h2><p><strong>Audius</strong> — direct artist-uploaded audio streams.</p><p><strong>Jamendo</strong> — full tracks under Creative Commons licences, through Rythm's shared private API connection.</p><p><strong>Internet Archive</strong> — public-domain and approved Creative Commons recordings with a known runtime.</p><p><strong>Openverse</strong> — openly licensed audio search.</p><p><strong>Wikimedia Commons</strong> — freely licensed audio with creator and licence details.</p><p><strong>Apple Music</strong> — catalogue search and subscriber playback through MusicKit in Rythm's player.</p></section>
+   <section class="settings-card"><h2>SoundCloud custom-player access</h2><p id="soundcloudStatus" class="provider-status">Checking the SoundCloud approval gate…</p><p>Rythm's connector is prepared for SoundCloud AAC HLS streams, but remains locked until SoundCloud gives written permission for this multi-catalogue on-demand use. API credentials alone do not grant this permission. SoundCloud tracks stay session-only in Rythm and are not downloaded or cached for offline playback.</p><p><a href="https://help.soundcloud.com/hc/en-us/articles/115003446727-SoundCloud-Public-APIs" target="_blank" rel="noopener">SoundCloud API access guide ↗</a> · <a href="https://soundcloud.com/you/apps" target="_blank" rel="noopener">Manage SoundCloud apps ↗</a></p><button type="button" data-copy-soundcloud-request>Copy SoundCloud approval request</button><p class="note">After written approval, add SOUNDCLOUD_CLIENT_ID, SOUNDCLOUD_CLIENT_SECRET, SOUNDCLOUD_MULTI_CATALOGUE_APPROVED=true and SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE to Cloudflare Worker secrets.</p></section>
+   <section class="settings-card"><h2>Recording identity</h2><p><strong>MusicBrainz</strong> helps identify exact recordings and releases. <strong>ListenBrainz</strong> may contribute recording metadata. Neither service supplies audio streams.</p><p>Search separates exact recordings from playable remixes, covers, live takes, acoustic versions and slowed or sped-up edits.</p></section>
+   <section class="settings-card"><h2>Shared provider connection</h2><p id="sharedMusicStatus" class="provider-status">${sharedProxy?'Checking Rythm shared services…':'The shared music service has not been connected yet. Direct catalogue searches remain available.'}</p><p>The shared connection supplies Jamendo search, MusicBrainz identity metadata, Apple MusicKit developer tokens and (after written approval) SoundCloud API access. Secrets remain on the Cloudflare Worker.</p><p><a href="https://github.com/shawnpita/rythm/blob/main/workers/README.md" target="_blank" rel="noopener">Open the one-time setup guide ↗</a></p></section>`;
   if(sharedProxy){
+   getAppleMusicKit({proxyBaseUrl:sharedProxy,storefront:'ug'}).then(()=>{
+    const target=$('#appleMusicStatus');if(target)target.textContent='MusicKit developer token is ready. Connect your Apple Music account to play full songs.';
+   }).catch(error=>{
+    const target=$('#appleMusicStatus');if(target)target.textContent=error?.message||'Apple MusicKit is not configured on the shared service yet.';
+   });
+   fetch(sharedProxy+'/soundcloud/status',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(status=>{
+    const target=$('#soundcloudStatus');if(!target||!status)return;
+    target.textContent=status.ready?'SoundCloud is approved and configured. Playable search results can be included.':status.approved?'Approval is recorded; add the SoundCloud API credentials to finish setup.':'Awaiting explicit written permission from SoundCloud. The connector remains locked.';
+   }).catch(error=>{
+    const target=$('#soundcloudStatus');if(target)target.textContent='Could not check SoundCloud status: '+error.message;
+   });
    fetch(sharedProxy+'/health').then(response=>{if(!response.ok)throw new Error('Shared service returned '+response.status);return response.json()}).then(status=>{
-    const parts=['MusicBrainz: '+(status.musicbrainz?'ready':'unavailable'),'Jamendo: '+(status.jamendo?'connected':'awaiting shared Client ID'),'ListenBrainz identity: '+(status.listenbrainz?'connected':'optional token not configured'),'Native player: ready'];
+    const parts=['MusicBrainz: '+(status.musicbrainz?'ready':'unavailable'),'Jamendo: '+(status.jamendo?'connected':'awaiting shared Client ID'),'Apple MusicKit: '+(status.apple_musickit?'configured':'developer key required'),'SoundCloud: '+(status.soundcloud_approved?'approved':'waiting for approval')];
     const target=$('#sharedMusicStatus');if(target)target.textContent=parts.join(' · ');
    }).catch(error=>{const target=$('#sharedMusicStatus');if(target)target.textContent='Could not reach the shared Rythm service. '+error.message});
   }
@@ -301,6 +327,26 @@ async function importShared(){
 }
 
 view.onclick=async e=>{
+ const appleConnect=e.target.closest('[data-apple-connect]');
+ if(appleConnect){
+  appleConnect.disabled=true;
+  const status=$('#appleMusicStatus');
+  try{
+   await authorizeAppleMusic({proxyBaseUrl:String(window.RYTHM_CONFIG?.PROXY_BASE_URL||''),storefront:'ug'});
+   if(status)status.textContent='Apple Music is connected in this browser. Full-length playback requires an active subscription.';
+   toast('Apple Music connected.');
+  }catch(error){
+   if(status)status.textContent=error?.message||'Apple Music connection failed.';
+   toast(error?.message||'Could not connect Apple Music.');
+  }finally{appleConnect.disabled=false}
+  return;
+ }
+ const copyRequest=e.target.closest('[data-copy-soundcloud-request]');
+ if(copyRequest){
+  const requestText='Rythm is a browser-based music player. I am requesting explicit written permission under the SoundCloud API Terms to search and stream public tracks from multiple creators inside Rythm’s custom AAC HLS player alongside other separately licensed catalogues. Rythm will only use API results marked playable, respect uploader and territorial restrictions, not download or persistently cache SoundCloud content, and display creator credit, SoundCloud branding and a visible original-track permalink. Please confirm in writing whether this specific multi-catalogue on-demand use is licensed and provide the applicable API access and attribution requirements.';
+  try{await navigator.clipboard.writeText(requestText);toast('SoundCloud approval request copied.')}catch{toast('Clipboard access is unavailable in this browser.')}
+  return;
+ }
  const nav=e.target.closest('[data-nav]');if(nav){location.hash=nav.dataset.nav;return}
  if(e.target.closest('[data-share-import]'))return importShared();
  const g=e.target.closest('[data-g]');if(g){if(!$('#audiusResults'))return;renderId++;return fill('#audiusResults',()=>audius.trending(g.dataset.g))}
@@ -331,14 +377,24 @@ $('#queue').onclick=e=>{
  save();paint()
 };
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#queue').hidden){$('#queue').hidden=true;$('#queue').setAttribute('aria-hidden','true')}});
-$('#seek').oninput=$('#npSeek').oninput=e=>{if(isFinite(audio.duration))audio.currentTime=e.target.value/1000*audio.duration};
-$('#vol').oninput=e=>{lib.volume=+e.target.value;audio.volume=lib.volume;save()};
+$('#seek').oninput=$('#npSeek').oninput=e=>{
+ const fraction=Number(e.target.value)/1000;
+ if(cur()?.source==='apple-musickit')seekAppleMusic(fraction*getAppleMusicSnapshot().duration).catch(()=>toast('Apple Music seek is unavailable.'));
+ else if(isFinite(audio.duration))audio.currentTime=fraction*audio.duration;
+};
+$('#vol').oninput=e=>{
+ lib.volume=+e.target.value;
+ if(cur()?.source==='apple-musickit')setAppleMusicVolume(appleMuted?0:lib.volume);
+ else audio.volume=lib.volume;
+ save();
+};
 let saved=0;
-audio.ontimeupdate=()=>{$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
+audio.ontimeupdate=()=>{if(cur()?.source==='apple-musickit')return;$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
 audio.onplay=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='playing'}catch{}paint()};
 audio.onpause=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='paused'}catch{}paint()};
 audio.onended=()=>P.next(true);
 audio.onerror=()=>{
+ if(cur()?.source==='apple-musickit')return;
  const track=cur();
  const playableCandidates=(track?.streamCandidates||[]).filter(item=>item.streamUrl);
  if(track&&activeTrackId===track.id&&activeCandidateIndex<playableCandidates.length-1){
@@ -351,10 +407,10 @@ audio.onerror=()=>{
 };
 if('mediaSession'in navigator){
  const handlers=[
-  ['play',P.toggle],['pause',()=>audio.pause()],['nexttrack',()=>P.next()],['previoustrack',P.prev],
-  ['seekbackward',details=>{audio.currentTime=Math.max(0,audio.currentTime-(details.seekOffset||10))}],
-  ['seekforward',details=>{audio.currentTime=Math.min(audio.duration||Infinity,audio.currentTime+(details.seekOffset||10))}],
-  ['seekto',details=>{if(Number.isFinite(details.seekTime))audio.currentTime=details.seekTime}]
+  ['play',P.toggle],['pause',()=>cur()?.source==='apple-musickit'?pauseAppleMusic():audio.pause()],['nexttrack',()=>P.next()],['previoustrack',P.prev],
+  ['seekbackward',details=>{const offset=details.seekOffset||10;if(cur()?.source==='apple-musickit')seekAppleMusic(Math.max(0,getAppleMusicSnapshot().currentTime-offset)).catch(()=>{});else audio.currentTime=Math.max(0,audio.currentTime-offset)}],
+  ['seekforward',details=>{const offset=details.seekOffset||10;if(cur()?.source==='apple-musickit')seekAppleMusic(Math.min(getAppleMusicSnapshot().duration,getAppleMusicSnapshot().currentTime+offset)).catch(()=>{});else audio.currentTime=Math.min(audio.duration||Infinity,audio.currentTime+offset)}],
+  ['seekto',details=>{if(Number.isFinite(details.seekTime)){if(cur()?.source==='apple-musickit')seekAppleMusic(details.seekTime).catch(()=>{});else audio.currentTime=details.seekTime}}]
  ];
  for(const [key,handler] of handlers){try{navigator.mediaSession.setActionHandler(key,handler)}catch{}}
 }
