@@ -269,6 +269,7 @@ function officialTracksFor(identity){
    durationMs:identity.durationMs||null,
    art:identity.coverArtUrl||'',
    attribution:'Official embedded player',
+   requiresAccount:['Apple Music','Spotify'].includes(parsed.provider),
    page:relation.url
   };
   if(parsed.provider==='YouTube'){
