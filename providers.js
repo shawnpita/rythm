@@ -276,8 +276,8 @@ export const openverseAudio = {
 // Wikimedia Commons is a smaller but genuinely free-licensed audio catalogue.
 function commonsLicenseAllowed(shortName = '') {
   const value = String(shortName).toLowerCase();
-  if (value.includes('noncommercial') || value.includes('no derivatives') || value.includes('nd')) return false;
-  return value.includes('cc by') || value.includes('cc-by') || value.includes('cc0') || value.includes('public domain');
+  if (/non.?commercial|\\bby[- ]?nc\\b|\\bno derivatives\\b|\\bby[- ]?nd\\b/.test(value)) return false;
+  return /cc[- ]?by(?:[- ]?sa)?|cc0|public domain/.test(value);
 }
 function parseCommonsDuration(value) {
   const text = String(value || '').replace(/<[^>]*>/g, '').trim();

@@ -38,7 +38,7 @@ async function musicBrainzJson(path) {
 }
 
 function creditsToArtist(credits = []) {
-  return credits.map(item => item.name || item.artist?.name || '').filter(Boolean).join('');
+  return credits.map(item => (item.name || item.artist?.name || '') + (item.joinphrase || '')).join('').trim();
 }
 
 function durationFromMs(value) {

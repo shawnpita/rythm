@@ -33,10 +33,12 @@ export function tokenSimilarity(a = '', b = '') {
 }
 
 export function scoreCandidate(recording, candidate, options = {}) {
-  const titleScore = tokenSimilarity(recording.title, candidate.title);
-  const artistScore = recording.artist
-    ? tokenSimilarity(recording.artist, candidate.artist)
-    : 0;
+  const artistProvided = !!String(recording.artist || '').trim();
+  const titleScore = tokenSimilarity(
+    recording.title,
+    artistProvided ? candidate.title : [candidate.title, candidate.artist].filter(Boolean).join(' ')
+  );
+  const artistScore = artistProvided ? tokenSimilarity(recording.artist, candidate.artist) : 1;
   const expectedIsrcs = (recording.isrcs || []).map(value => String(value).toUpperCase());
   const candidateIsrc = String(candidate.isrc || '').toUpperCase();
   const isrcMatch = !!candidateIsrc && expectedIsrcs.includes(candidateIsrc);
@@ -64,7 +66,7 @@ export function scoreCandidate(recording, candidate, options = {}) {
     rejectionReason = 'title-mismatch';
   } else if (durationKnown && !durationMatch) {
     rejectionReason = 'duration-outside-tolerance';
-  } else if (!durationKnown && (titleScore < 0.96 || artistScore < 0.96)) {
+  } else if (!durationKnown && (titleScore < 0.96 || (artistProvided && artistScore < 0.96))) {
     rejectionReason = 'duration-unknown-needs-exact-identity';
   }
 
