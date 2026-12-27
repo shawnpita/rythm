@@ -73,7 +73,7 @@ async function jamendoTracks(params = {}) {
   });
   // The shared proxy appends its private Jamendo Client ID server-side.
   const response = await getJSON(`${proxy}/jamendo?${query}`);
-  if (response.headers?.status && response.headers.status !== 'succeed') {
+  if (response.headers?.status && !['success', 'succeed'].includes(String(response.headers.status).toLowerCase())) {
     throw new Error(response.headers.error_message || 'Jamendo did not return results.');
   }
   return (response.results || []).filter(track => track.audio).map(track => ({
