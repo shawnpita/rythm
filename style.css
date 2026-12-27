@@ -4566,10 +4566,10 @@ html[data-theme="light"] .now-playing:not([hidden]) { background: rgba(233, 238,
   will-change: opacity, transform;
 }
 .np-art-bg-layer.has-art.is-active {
-  opacity: 0.72;
+  opacity: 0.78;
 }
 html[data-theme="light"] .np-art-bg-layer.has-art.is-active {
-  opacity: 0.54;
+  opacity: 0.60;
 }
 .now-playing.is-playing .np-art-bg-layer.has-art.is-active {
   animation: npArtResonate 14s ease-in-out infinite;
@@ -4580,19 +4580,19 @@ html[data-theme="light"] .np-art-bg-layer.has-art.is-active {
   66% { transform: translate3d(-1.4%, 1.2%, 0) scale(1.08); }
 }
 .np-ambient-bg {
-  opacity: .74;
+  opacity: .52;
   background:
-    radial-gradient(ellipse 62% 82% at 12% 40%, rgba(var(--np-accent-rgb), .28), transparent 70%),
-    radial-gradient(ellipse 60% 78% at 42% 78%, rgba(var(--np-accent-rgb), .10), transparent 70%),
-    radial-gradient(ellipse 78% 90% at 8% 100%, rgba(42, 71, 120, .16), transparent 65%),
-    linear-gradient(145deg, rgba(10, 12, 20, .62), rgba(8, 9, 15, .90));
+    radial-gradient(ellipse 62% 82% at 12% 40%, rgba(var(--np-accent-rgb), .30), transparent 70%),
+    radial-gradient(ellipse 60% 78% at 42% 78%, rgba(var(--np-accent-rgb), .12), transparent 70%),
+    radial-gradient(ellipse 78% 90% at 8% 100%, rgba(42, 71, 120, .12), transparent 65%),
+    linear-gradient(145deg, rgba(10, 12, 20, .42), rgba(8, 9, 15, .72));
 }
 html[data-theme="light"] .np-ambient-bg {
-  opacity: .66;
+  opacity: .50;
   background:
-    radial-gradient(ellipse 62% 82% at 12% 40%, rgba(var(--np-accent-rgb), .22), transparent 70%),
-    radial-gradient(ellipse 60% 78% at 42% 78%, rgba(var(--np-accent-rgb), .08), transparent 70%),
-    linear-gradient(145deg, rgba(247, 249, 253, .70), rgba(229, 235, 243, .88));
+    radial-gradient(ellipse 62% 82% at 12% 40%, rgba(var(--np-accent-rgb), .24), transparent 70%),
+    radial-gradient(ellipse 60% 78% at 42% 78%, rgba(var(--np-accent-rgb), .10), transparent 70%),
+    linear-gradient(145deg, rgba(247, 249, 253, .54), rgba(229, 235, 243, .74));
 }
 .np-pager-dots { position: absolute !important; }
 .np-page-cassette .cassette-stage-3d {
