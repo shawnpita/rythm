@@ -2,7 +2,6 @@ import {
   compareCandidates,
   scoreCandidate,
   scoreRelatedVersion,
-  scorePlatformAlternative,
   normalizeMusicText,
   parseMusicQuery
 } from './matching.js';
@@ -38,6 +37,19 @@ function deadline(promise, ms, label = 'Request') {
 function trackFromCandidate(candidate, canonical, candidates) {
   const sourceTrack = candidate.track || {};
   const url = candidate.streamUrl || sourceTrack.url || '';
+  const streamCandidates = candidates
+    .map(item => ({
+      providerId: item.providerId,
+      streamUrl: item.streamUrl || item.track?.url || '',
+      durationMs: item.durationMs,
+      quality: item.quality,
+      isPreview: item.isPreview,
+      license: item.license,
+      attribution: item.attribution,
+      pageUrl: item.pageUrl,
+      downloadUrl: item.downloadUrl
+    }))
+    .filter(item => /^https?:\/\//i.test(item.streamUrl));
   return {
     ...sourceTrack,
     id: sourceTrack.id || candidate.id || candidate.providerId + ':' + normalizeMusicText(candidate.title || canonical.title),
@@ -55,49 +67,22 @@ function trackFromCandidate(candidate, canonical, candidates) {
     attribution: candidate.attribution || sourceTrack.attribution || candidate.providerId || 'Music provider',
     page: candidate.pageUrl || sourceTrack.page || '',
     isPreview: candidate.isPreview === true || sourceTrack.isPreview === true,
-    youtubeVideoId: candidate.youtubeVideoId || sourceTrack.youtubeVideoId || '',
-    embedUrl: candidate.embedUrl || sourceTrack.embedUrl || '',
-    embedProvider: candidate.embedProvider || sourceTrack.embedProvider || '',
-    embedHeight: candidate.embedHeight || sourceTrack.embedHeight || 0,
-    embedNote: candidate.embedNote || sourceTrack.embedNote || '',
-    playable: !!url || !!candidate.youtubeVideoId || !!sourceTrack.youtubeVideoId || !!candidate.embedUrl || !!sourceTrack.embedUrl,
+    playable: /^https?:\/\//i.test(url),
     versionType: candidate.versionType || '',
     matchScore: candidate.match?.score || 0,
     matchDetails: candidate.match || null,
-    youtubeFallbacks: candidates
-      .filter(item => item.youtubeVideoId || item.track?.youtubeVideoId)
-      .map(item => ({
-        videoId: item.youtubeVideoId || item.track?.youtubeVideoId,
-        title: item.title || item.track?.title || canonical.title,
-        artist: item.artist || item.track?.artist || canonical.artist,
-        durationMs: item.durationMs || 0
-      })),
-    streamCandidates: candidates.map(item => ({
-      providerId: item.providerId,
-      streamUrl: item.streamUrl || item.track?.url || '',
-      youtubeVideoId: item.youtubeVideoId || item.track?.youtubeVideoId || '',
-      embedUrl: item.embedUrl || item.track?.embedUrl || '',
-      embedProvider: item.embedProvider || item.track?.embedProvider || '',
-      durationMs: item.durationMs,
-      quality: item.quality,
-      isPreview: item.isPreview,
-      license: item.license,
-      attribution: item.attribution,
-      pageUrl: item.pageUrl,
-      downloadUrl: item.downloadUrl
-    }))
+    streamCandidates
   };
 }
 
 function candidateForMatching(candidate) {
   const sourceTrack = candidate.track || {};
-  const videoId = candidate.youtubeVideoId || sourceTrack.youtubeVideoId || '';
   return {
     ...sourceTrack,
     ...candidate,
     title: candidate.title || sourceTrack.title || '',
     artist: candidate.artist || sourceTrack.artist || '',
-    streamUrl: candidate.streamUrl || sourceTrack.url || (videoId ? 'youtube-embed:' + videoId : '') || (candidate.embedUrl || sourceTrack.embedUrl ? 'official-embed:' + (candidate.embedUrl || sourceTrack.embedUrl) : ''),
+    streamUrl: candidate.streamUrl || sourceTrack.url || '',
     durationMs: candidate.durationMs || sourceTrack.durationMs || 0,
     isrc: candidate.isrc || sourceTrack.isrc || ''
   };
@@ -216,7 +201,7 @@ export class StreamResolver {
       if (settled.status !== 'fulfilled') return settled;
       const { provider, results = [] } = settled.value;
       if (results.length || requestedIdentity.artist || !canonical.artist || !canonical.title ||
-          !['soundcloud', 'youtube', 'youtube-data'].includes(provider.id)) return settled;
+          false) return settled;
       try {
         const canonicalQuery = [canonical.artist, canonical.title].filter(Boolean).join(' ');
         const retried = await deadline(
@@ -242,9 +227,7 @@ export class StreamResolver {
 
       for (const candidate of results || []) {
         const matchCandidate = candidateForMatching(candidate);
-        const playable = !!(candidate.streamUrl || candidate.track?.url ||
-          candidate.youtubeVideoId || candidate.track?.youtubeVideoId ||
-          candidate.embedUrl || candidate.track?.embedUrl);
+        const playable = /^https?:\/\//i.test(candidate.streamUrl || candidate.track?.url || '');
         const related = scoreRelatedVersion(canonical, matchCandidate);
 
         // A labelled edit, remix, cover or live take stays in the alternate
@@ -259,9 +242,7 @@ export class StreamResolver {
           continue;
         }
 
-        const match = scoreCandidate(canonical, matchCandidate, matchCandidate.youtubeVideoId
-          ? { durationToleranceMs: 12_000 }
-          : {});
+        const match = scoreCandidate(canonical, matchCandidate);
         candidate.match = match;
 
         if (match.accepted) {
@@ -269,16 +250,6 @@ export class StreamResolver {
           exactCandidates.push(candidate);
           acceptedCount++;
         } else {
-          const platformAlternative = scorePlatformAlternative(canonical, matchCandidate);
-          if (platformAlternative.accepted) {
-            candidate.versionType = platformAlternative.version.label;
-            candidate.versionCode = platformAlternative.version.code;
-            candidate.match = { ...platformAlternative, originalMatch: match };
-            candidate.providerPriority = provider.priority;
-            relatedCandidates.push(candidate);
-            relatedCount++;
-            continue;
-          }
           this.onReject({
             providerId: provider.id,
             candidate,
