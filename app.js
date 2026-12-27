@@ -130,7 +130,7 @@ function officialEmbedFor(input){
  if(host==='open.spotify.com'){
   const match=url.pathname.match(/^\/(?:embed\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)\/?$/);
   if(!match)return {error:'Paste a Spotify track, album, playlist or episode link.'};
-  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Official Spotify embed. Playback length and sign-in requirements are controlled by Spotify, your account and your region.'};
+  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Official Spotify embed. Full-song streaming generally requires Spotify Premium; free accounts may receive preview-only playback. Spotify also applies its own account and regional restrictions.'};
  }
  if((host==='bandcamp.com'||host.endsWith('.bandcamp.com'))&&/^\/EmbeddedPlayer\//.test(url.pathname)){
   return {provider:'Bandcamp',src:url.href,height:470,note:'Official Bandcamp embedded player. The artist controls which tracks and listening portions are available.'};
