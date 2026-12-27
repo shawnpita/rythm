@@ -212,30 +212,31 @@ export class StreamResolver {
     const exactCandidates = [];
     const relatedCandidates = [];
 
-    for (const settled of settledProviders) {
+    const canonicalRetryResults = await Promise.all(settledProviders.map(async settled => {
+      if (settled.status !== 'fulfilled') return settled;
+      const { provider, results = [] } = settled.value;
+      if (results.length || requestedIdentity.artist || !canonical.artist || !canonical.title ||
+          !['soundcloud', 'youtube', 'youtube-data'].includes(provider.id)) return settled;
+      try {
+        const canonicalQuery = [canonical.artist, canonical.title].filter(Boolean).join(' ');
+        const retried = await deadline(
+          provider.search(canonicalQuery, canonical),
+          Math.min(Number(provider.timeoutMs) || this.providerTimeoutMs, 3_500),
+          provider.id + ' canonical retry'
+        );
+        return { status: 'fulfilled', value: { provider, results: Array.isArray(retried) ? retried : [] } };
+      } catch (error) {
+        status.push(provider.id + ' canonical retry unavailable (' + (error?.message || 'request failed') + ')');
+        return { status: 'fulfilled', value: { provider, results: [] } };
+      }
+    }));
+
+    for (const settled of canonicalRetryResults) {
       if (settled.status !== 'fulfilled') {
         status.push('A music provider is temporarily unavailable (' + (settled.reason?.message || 'request failed') + ')');
         continue;
       }
-      const { provider } = settled.value;
-      let results = settled.value.results || [];
-      // A plain-text query may not include a parsed artist. If identity
-      // metadata resolves one and the first provider search was empty,
-      // repeat only the lightweight platform lookups with the canonical
-      // title/artist pair rather than delaying every provider up front.
-      if (!results.length && !requestedIdentity.artist && canonical.artist && canonical.title &&
-          ['soundcloud', 'youtube', 'youtube-data'].includes(provider.id)) {
-        try {
-          const canonicalQuery = [canonical.artist, canonical.title].filter(Boolean).join(' ');
-          results = await deadline(
-            provider.search(canonicalQuery, canonical),
-            Math.min(Number(provider.timeoutMs) || this.providerTimeoutMs, this.providerTimeoutMs),
-            provider.id + ' canonical retry'
-          );
-        } catch (error) {
-          status.push(provider.id + ' canonical retry unavailable (' + (error?.message || 'request failed') + ')');
-        }
-      }
+      const { provider, results = [] } = settled.value;
       let acceptedCount = 0;
       let relatedCount = 0;
 
