@@ -57,6 +57,8 @@ function trackFromCandidate(candidate, canonical, candidates) {
     youtubeVideoId: candidate.youtubeVideoId || sourceTrack.youtubeVideoId || '',
     embedUrl: candidate.embedUrl || sourceTrack.embedUrl || '',
     embedProvider: candidate.embedProvider || sourceTrack.embedProvider || '',
+    embedHeight: candidate.embedHeight || sourceTrack.embedHeight || 0,
+    embedNote: candidate.embedNote || sourceTrack.embedNote || '',
     playable: !!url || !!candidate.youtubeVideoId || !!sourceTrack.youtubeVideoId || !!candidate.embedUrl || !!sourceTrack.embedUrl,
     versionType: candidate.versionType || '',
     matchScore: candidate.match?.score || 0,
@@ -94,7 +96,7 @@ function candidateForMatching(candidate) {
     ...candidate,
     title: candidate.title || sourceTrack.title || '',
     artist: candidate.artist || sourceTrack.artist || '',
-    streamUrl: candidate.streamUrl || sourceTrack.url || (videoId ? 'youtube-embed:' + videoId : ''),
+    streamUrl: candidate.streamUrl || sourceTrack.url || (videoId ? 'youtube-embed:' + videoId : '') || (candidate.embedUrl || sourceTrack.embedUrl ? 'official-embed:' + (candidate.embedUrl || sourceTrack.embedUrl) : ''),
     durationMs: candidate.durationMs || sourceTrack.durationMs || 0,
     isrc: candidate.isrc || sourceTrack.isrc || ''
   };
