@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "Rythm",
+  "name": "Rythm — Music for your rhythm",
   "short_name": "Rythm",
   "start_url": "./",
   "scope": "./",
@@ -9,16 +9,10 @@
   "theme_color": "#17131f",
   "icons": [
     {
-      "src": "rhythm-icon.webp",
-      "sizes": "720x720",
-      "type": "image/webp",
-      "purpose": "any"
-    },
-    {
-      "src": "rhythm-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
+      "src": "./rythm-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ],
   "share_target": {
@@ -38,5 +32,7 @@
         }
       ]
     }
-  }
+  },
+  "description": "Discover and listen to music across open catalogues and your personal collection. An SP-Flow app, designed by shawnpita.",
+  "author": "shawnpita · SP-Flow"
 }

@@ -1,5 +1,7 @@
 # Rythm
 
+**Rythm is an SP-Flow app, designed by shawnpita.**
+
 Rythm is a serverless, browser-first music PWA. It is designed to be hosted as static files on GitHub Pages. There is no Rythm backend and no user account is required.
 
 ## Included in this starter build
