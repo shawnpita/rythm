@@ -46,7 +46,7 @@ function loadYouTubeApi(){
 }
 async function mountYouTubePlayer(videoId,loadToken,autoplay=true){
  const slot=$('#youtubePlayerSlot');
- slot.replaceChildren();slot.hidden=false;
+ slot.style.height='';slot.style.aspectRatio='';slot.replaceChildren();slot.hidden=false;
  const target=document.createElement('div');target.id='rythmYoutubeMount';slot.append(target);
  try{
   const YT=await loadYouTubeApi();
@@ -110,7 +110,7 @@ async function load(play=true,at=0,candidateIndex=0){
   expandPlayer();paint();save();return;
  }
  document.body.classList.remove('youtube-active');
- const youtubeSlot=$('#youtubePlayerSlot');if(youtubeSlot){youtubeSlot.hidden=true;youtubeSlot.replaceChildren()}
+ const youtubeSlot=$('#youtubePlayerSlot');if(youtubeSlot){youtubeSlot.hidden=true;youtubeSlot.replaceChildren();youtubeSlot.style.height='';youtubeSlot.style.aspectRatio=''}
  if(ytPlayer?.destroy){try{ytPlayer.destroy()}catch{}}
  ytPlayer=null;ytPlaying=false;
  if(!PLAYABLE_SOURCES.has(t.source)&&!t.playable&&!t.url){
@@ -221,11 +221,16 @@ function officialEmbedFor(input){
   if(!match)return {error:'Paste a Spotify track, album, playlist or episode link.'};
   return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Official Spotify embed. Full-song streaming generally requires Spotify Premium; free accounts may receive preview-only playback. Spotify also applies its own account and regional restrictions.'};
  }
+ if(host==='music.apple.com'){
+  const match=url.pathname.match(/^\/([a-z]{2})\/(album|song|playlist)\/([^/]+)\/(\d+)\/?$/i);
+  if(!match)return {error:'This Apple Music link is not a supported song, album or playlist.'};
+  return {provider:'Apple Music',src:'https://embed.music.apple.com'+url.pathname+url.search,height:450,note:'Official Apple Music player. Listeners without an Apple Music session receive previews; signed-in subscribers may play full tracks.'};
+ }
  if((host==='bandcamp.com'||host.endsWith('.bandcamp.com'))&&/^\/EmbeddedPlayer\//.test(url.pathname)){
   return {provider:'Bandcamp',src:url.href,height:470,note:'Official Bandcamp embedded player. The artist controls which tracks and listening portions are available.'};
  }
  if(host==='bandcamp.com'||host.endsWith('.bandcamp.com'))return {error:'For Bandcamp, open Share/Embed on the album and paste the EmbeddedPlayer URL from its iframe code.'};
- return {error:'Supported official players: YouTube, SoundCloud, Spotify, or a Bandcamp EmbeddedPlayer URL.'};
+ return {error:'Unsupported official player link.'};
 }
 
 
@@ -251,7 +256,7 @@ function officialTracksFor(identity){
   if(parsed.provider==='YouTube'){
    const match=parsed.src.match(/embed\/([A-Za-z0-9_-]{11})/);
    if(match)results.push({...base,youtubeVideoId:match[1],playable:true});
-  }else results.push({...base,embedUrl:parsed.src,embedProvider:parsed.provider,playable:true});
+  }else results.push({...base,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height||315,playable:true});
  }
  return results;
 }
@@ -275,15 +280,22 @@ function render(){
    $('#res').innerHTML='<p class="note">Looking for the exact recording…</p>';
    const result=await searchEverywhere(query);if(id!==renderId)return;
    const officialTracks=officialTracksFor(result.canonical);
+   const appleEmbeds=[];
+   for(const preview of result.previews||[]){
+    const parsed=officialEmbedFor(preview.page);
+    if(!parsed.error&&parsed.provider==='Apple Music')appleEmbeds.push({...preview,id:'apple-embed:'+preview.id,source:'official-embed',url:'',isPreview:false,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height,playable:true,attribution:'Official Apple Music player'});
+   }
    const unifiedTracks=[...(result.tracks||[])];
-   for(const official of officialTracks){
+   for(const official of [...officialTracks,...appleEmbeds]){
     if(!unifiedTracks.some(item=>(item.youtubeVideoId&&item.youtubeVideoId===official.youtubeVideoId)||(item.embedUrl&&item.embedUrl===official.embedUrl)))unifiedTracks.push(official);
    }
    const fullMarkup=unifiedTracks.length
     ? rows(unifiedTracks)
     : '<p class="note">No matching full-length version was found yet. Try including the artist name.</p>';
-   const previewMarkup=result.previews.length
-    ? '<section class="preview-results"><h2>Preview available</h2><p class="note">These are short previews, not complete songs.</p>'+rows(result.previews)+'</section>'
+   const applePreviewIds=new Set(appleEmbeds.map(item=>String(item.id).replace(/^apple-embed:/,'')));
+   const remainingPreviews=(result.previews||[]).filter(item=>!applePreviewIds.has(String(item.id)));
+   const previewMarkup=remainingPreviews.length
+    ? '<section class="preview-results"><h2>Preview available</h2><p class="note">These are short previews, not complete songs.</p>'+rows(remainingPreviews)+'</section>'
     : '';
    $('#res').innerHTML=fullMarkup+previewMarkup;
    paint();
