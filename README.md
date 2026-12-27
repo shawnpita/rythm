@@ -5,16 +5,18 @@ Rythm is a serverless, browser-first music PWA. It is designed to be hosted as s
 ## Included in this starter build
 
 - Audius-powered track discovery, search and streaming. Public read endpoints are used without embedding a private API secret. API availability and rate limits are controlled by Audius.
+- Jamendo discovery and weekly popularity charts. A free Jamendo read-API client ID must be added under Providers; it is stored locally in the browser.
+- Internet Archive discovery for items whose item-level metadata provides an explicit public-domain, CC BY or CC BY-SA licence. The source page and licence URL are preserved with each track.
 - Live internet radio discovery through Radio Browser. Results are filtered to HTTPS, non-HLS station URLs because browser playback support varies by format.
 - A persistent audio player with play/pause, previous/next, seek, volume, shuffle, repeat, likes and a queue.
 - Local playlists, liked tracks, recently played items and imported audio files stored in IndexedDB.
 - Export/import of a JSON backup for likes and playlists. Audio files themselves are not included in that backup.
-- Track downloads only when Audius marks the track downloadable and not download-gated. Downloads are still subject to the provider's current access rules and browser support.
+- Track downloads only when the provider explicitly permits them: Audius download flags, Jamendo `audiodownload_allowed`, or the Internet Archive item licence allowlist. Downloads remain subject to source availability and browser support.
 - A web app manifest and service worker that cache the application shell, not third-party music streams.
 
 ## Offline behaviour
 
-The app shell can open offline after it has been cached. Imported local audio files remain available on the device while browser storage is retained. Audius streams and live radio require an internet connection. This build does not cache Audius streams for offline listening. Local library data and playlists are stored only in the current browser profile; there is no cross-device sync.
+The app shell can open offline after it has been cached. Imported local audio files remain available on the device while browser storage is retained. Audius, Jamendo streams and live radio require an internet connection. Internet Archive streams also require internet access. This build does not cache Audius streams for offline listening. Local library data and playlists are stored only in the current browser profile; there is no cross-device sync.
 
 ## Deploy on GitHub Pages
 
@@ -31,4 +33,4 @@ The service worker is `sw.js`. When changing cached app assets, increment the `V
 
 ## Current scope
 
-This is an early functional foundation, not a complete commercial Spotify replacement. It does not provide Spotify's licensed catalogue, cloud accounts, cross-device sync, full artist/album pages, recommendations tailored to a user profile, or guaranteed playback for every radio station. Music availability, streaming permissions, download permissions and API limits remain provider-dependent.
+This is an early functional foundation, not a complete commercial Spotify replacement. It does not provide Spotify's licensed catalogue, cloud accounts, cross-device sync, full artist/album pages, recommendations tailored to a user profile, or guaranteed playback for every radio station. Jamendo requires the user's own free client ID; SoundCloud requires confidential OAuth credentials and therefore is not wired into this static-only build. YouTube API content is not extracted or downloaded. Music availability, streaming permissions, download permissions and API limits remain provider-dependent.

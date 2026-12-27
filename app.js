@@ -1,4 +1,4 @@
-import {audius,stations} from './providers.js';
+import {audius,jamendo,archiveMusic,stations} from './providers.js';
 const $=s=>document.querySelector(s), audio=$('#audio'), view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const clock=s=>isFinite(s)?`${s/60|0}:${String(s%60|0).padStart(2,'0')}`:'0:00';
@@ -41,20 +41,53 @@ function paint(){
  if(!$('#queue').hidden)$('#queue').innerHTML='<h2>Queue</h2><button data-q="clear">Clear queue</button>'+lib.queue.map((x,i)=>`<div class="row ${i===lib.index?'on':''}"><div data-q="${i}"><strong>${esc(x.title)}</strong><span>${esc(x.artist)}</span></div><button data-r="${i}">Remove</button></div>`).join('')}
 
 function rows(list,pl){const l=lists.push({list,pl})-1;return list.length?list.map((t,i)=>`<div class="row" data-id="${esc(t.id)}" data-l="${l}" data-i="${i}">${t.art?`<img src="${esc(t.art)}" alt="" loading="lazy">`:'<i class="ph"></i>'}<div data-a="play" role="button" tabindex="0"><strong>${esc(t.title)}</strong><span>${esc(t.artist)}${t.duration?', '+clock(t.duration):''}</span></div>
-<button data-a="like">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>${t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="export">Export</button><button data-a="forget">Delete</button>':''}${pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':''}${t.page?`<a class="note" href="${esc(/^https?:/.test(t.page)?t.page:'#')}" target="_blank" rel="noopener">${t.live?'Website':'Audius'}</a>`:''}</div>`).join(''):'<p class="note">Nothing here yet.</p>'}
+<button data-a="like">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>${t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="export">Export</button><button data-a="forget">Delete</button>':''}${pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':''}<span class="source-tag">${({audius:'Audius',jamendo:'Jamendo',archive:'Internet Archive',radio:'Live radio',local:'On this device'})[t.source]||'Music'}</span>${t.page?`<a class="note" href="${esc(/^https?:/.test(t.page)?t.page:'#')}" target="_blank" rel="noopener">Open source ↗</a>`:''}</div>`).join(''):'<p class="note">Nothing here yet.</p>'}
+async function searchEverywhere(query){
+ const providers=[
+  ['Audius',()=>audius.search(query)],
+  ['Jamendo',()=>jamendo.search(query)],
+  ['Internet Archive',()=>archiveMusic.search(query)]
+ ];
+ const results=await Promise.allSettled(providers.map(([,run])=>run()));
+ const tracks=[],status=[];
+ results.forEach((result,i)=>{
+  if(result.status==='fulfilled'){
+   tracks.push(...result.value);
+   status.push(`${providers[i][0]}: ${result.value.length} results`);
+  }else status.push(`${providers[i][0]}: ${result.reason?.message||'unavailable'}`);
+ });
+ return {tracks,status};
+}
 let renderId=0;
 async function fill(sel,fn){const id=renderId,el=$(sel);el.innerHTML='<p class="note">Loading…</p>';try{const data=await fn();if(id===renderId){el.innerHTML=rows(data);paint()}}catch(e){if(id===renderId)el.innerHTML=`<p class="note">${esc(navigator.onLine?e.message:'You are offline')}. Try again shortly.</p>`}}
 function render(){
  renderId++;lists=[];const [page,arg]=(location.hash.slice(1)||'home').split('/');
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
- if(page==='search'){view.innerHTML='<h1>Search</h1><form class="bar"><input name="q" placeholder="Song or artist" required><button>Search</button></form><div id="res"></div>';
-  view.querySelector('form').onsubmit=e=>{e.preventDefault();renderId++;lists=[];fill('#res',()=>audius.search(e.target.q.value))}}
+ if(page==='search'){
+  view.innerHTML='<h1>Search all music</h1><p class="note">Search Audius, Jamendo and licensed Internet Archive recordings together.</p><form class="bar"><input name="q" placeholder="Song, artist or genre" required><button>Search all</button></form><div id="sourceStatus" class="provider-status"></div><div id="externalLinks" class="provider-status"></div><div id="res"></div>';
+  view.querySelector('form').onsubmit=async e=>{
+   e.preventDefault();const query=e.target.q.value.trim();if(!query)return;
+   const id=++renderId;lists=[];$('#res').innerHTML='<p class="note">Searching music catalogues…</p>';
+   $('#sourceStatus').textContent='Contacting music providers…';
+   const result=await searchEverywhere(query);if(id!==renderId)return;
+   $('#sourceStatus').innerHTML=result.status.map(x=>`<span>${esc(x)}</span>`).join(' · ');
+   const encoded=encodeURIComponent(query);$('#externalLinks').innerHTML=`Also search official catalogues: <a href="https://www.youtube.com/results?search_query=${encoded}" target="_blank" rel="noopener">YouTube</a> · <a href="https://open.spotify.com/search/${encoded}" target="_blank" rel="noopener">Spotify</a> · <a href="https://soundcloud.com/search/sounds?q=${encoded}" target="_blank" rel="noopener">SoundCloud</a>`;
+   if(!result.tracks.length){$('#res').innerHTML='<p class="note">No playable tracks were returned. Check Settings for the Jamendo Client ID or try another search.</p>';return}
+   $('#res').innerHTML=rows(result.tracks);paint();
+  };
+ }
  else if(page==='radio'){view.innerHTML=`<h1>Live radio</h1><form class="bar"><input name="name" placeholder="Station name"><input name="tag" placeholder="Genre or tag"><select name="country" aria-label="Country"><option value="">All countries</option>${['UG','KE','TZ','RW','NG','GH','ZA','US','GB','FR','DE','BR','IN','JP'].map(c=>`<option value="${c}">${new Intl.DisplayNames('en',{type:'region'}).of(c)}</option>`).join('')}</select><button>Find stations</button></form><div id="res"></div>`;
   const f=view.querySelector('form'),go=()=>fill('#res',()=>stations(Object.fromEntries(new FormData(f))));f.onsubmit=e=>{e.preventDefault();renderId++;lists=[];go()};go()}
+ else if(page==='settings'){
+  const current=localStorage.getItem('rythm.jamendoClientId')||'';
+  view.innerHTML=`<h1>Music providers</h1><p class="note">Rythm combines independent catalogues. Provider access stays optional and your settings are stored in this browser.</p><section class="settings-card"><h2>Jamendo</h2><p>Connect Jamendo's free read API to add its Creative Commons music catalogue and weekly popularity charts. Create your own client ID in the <a href="https://devportal.jamendo.com/" target="_blank" rel="noopener">Jamendo Developer Portal ↗</a>.</p><form id="jamendoConfig" class="bar"><input name="clientId" value="${esc(current)}" placeholder="Jamendo Client ID" autocomplete="off"><button>Save client ID</button><button type="button" id="clearJamendo">Remove</button></form><p class="note">Jamendo's client ID is a public application identifier, not a private secret. Rythm only shows Download when Jamendo's per-track <code>audiodownload_allowed</code> flag permits it.</p></section><section class="settings-card"><h2>Other catalogues</h2><p><strong>Audius</strong> — free on-demand streaming and discovery.</p><p><strong>Internet Archive</strong> — recordings with explicit public-domain or CC BY / CC BY-SA item licences.</p><p><strong>Radio Browser</strong> — live internet radio stations.</p><p class="note">Spotify and YouTube do not provide a general-purpose API for extracting full songs into a third-party audio player. Use their official apps/players for catalogue tracks that are not licensed for Rythm.</p></section>`;
+  $('#jamendoConfig').onsubmit=e=>{e.preventDefault();const value=e.target.clientId.value.trim();if(!value){toast('Enter a Jamendo Client ID');return}localStorage.setItem('rythm.jamendoClientId',value);toast('Jamendo connected. Open Search or Home to load its catalogue.')};
+  $('#clearJamendo').onclick=()=>{localStorage.removeItem('rythm.jamendoClientId');render();toast('Jamendo client ID removed')};
+ }
  else if(page==='library'){view.innerHTML=`<h1>Your library</h1><div class="bar"><button data-a="new">New playlist</button><label><button data-a="import">Add music files</button></label><button data-a="backup">Export backup</button><button data-a="restore">Restore backup</button></div><div class="bar">${lib.playlists.map(p=>`<a href="#pl/${p.id}"><button>${esc(p.name)} (${p.tracks.length})</button></a>`).join('')}</div><h2>Liked songs and stations</h2>${rows(lib.likes)}<h2>Local music</h2>${rows(lib.local)}<h2>Recently played</h2>${rows(lib.recent)}`}
  else if(page==='pl'){const p=lib.playlists.find(p=>p.id===arg);if(!p)return location.hash='library';
   view.innerHTML=`<h1>${esc(p.name)}</h1><p class="note">${p.tracks.length} tracks, ${clock(p.tracks.reduce((n,t)=>n+(t.duration||0),0))}</p><div class="bar"><button data-a="all">Play all</button><button data-a="mix">Shuffle play</button><button data-a="rename">Rename</button><button data-a="delete">Delete playlist</button></div>${rows(p.tracks,p)}`}
- else{view.innerHTML=`<h1>Listen now</h1><div class="bar">${['','Electronic','Hip-Hop/Rap','Pop','R&B/Soul','Lo-Fi','Rock','Latin'].map(g=>`<button data-g="${g}">${g||'All genres'}</button>`).join('')}</div>${lib.recent.length?'<h2>Recently played</h2>'+rows(lib.recent.slice(0,4)):''}<h2>Trending on Audius this week</h2><div id="res"></div>`;fill('#res',()=>audius.trending())}
+ else{view.innerHTML=`<h1>Listen now</h1><div class="bar">${['','Electronic','Hip-Hop/Rap','Pop','R&B/Soul','Lo-Fi','Rock','Latin'].map(g=>`<button data-g="${g}">${g||'All genres'}</button>`).join('')}</div>${lib.recent.length?'<h2>Recently played</h2>'+rows(lib.recent.slice(0,4)):''}<h2>Trending on Audius</h2><div id="audiusResults"></div><h2>Popular on Jamendo this week</h2><div id="jamendoResults"></div><h2>Popular licensed archive recordings</h2><div id="archiveResults"></div>`;fill('#audiusResults',()=>audius.trending());fill('#jamendoResults',()=>jamendo.popular());fill('#archiveResults',()=>archiveMusic.popular())}
  paint()}
 function newList(){const name=prompt('Playlist name')?.trim();if(!name)return;const p={id:Date.now().toString(36),name,tracks:[]};lib.playlists.push(p);save();return p}
 function choose(t){const d=$('#pick');d.innerHTML='<b>Add to playlist</b>'+lib.playlists.map(p=>`<button value="${p.id}">${esc(p.name)}</button>`).join('')+'<button value="new">New playlist</button><button value="">Cancel</button>';
@@ -66,7 +99,7 @@ async function addLocal(files){let n=0;for(const f of files.filter(f=>f.type.sta
   try{await tx('files','readwrite',s=>s.put(f,id))}catch{toast('Storage is full');break}lib.local.push({id,source:'local',title:b.join(' - ')||base,artist:b.length?a:'Local file',file:f.name});n++}
  await save();toast(`Added ${n} file${n===1?'':'s'}`);render()}
 view.onclick=async e=>{
- const g=e.target.closest('[data-g]');if(g){renderId++;lists=lists.slice(0,lib.recent.length?1:0);return fill('#res',()=>audius.trending(g.dataset.g))}
+ const g=e.target.closest('[data-g]');if(g){if(!$('#audiusResults'))return;renderId++;return fill('#audiusResults',()=>audius.trending(g.dataset.g))}
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,row=b.closest('[data-i]'),p=lib.playlists.find(p=>location.hash==='#pl/'+p.id);
  if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];
   if(a==='play')return playList(list,i);if(a==='like')return P.like(t);if(a==='add')return choose(t);

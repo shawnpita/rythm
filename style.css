@@ -19,3 +19,10 @@ dialog{background:var(--card);color:var(--text);border:0;border-radius:12px}dial
 #toast{position:fixed;top:12px;left:50%;translate:-50%;background:var(--hot);color:var(--deep);padding:8px 14px;border-radius:8px}#toast:empty{display:none}
 @media(max-width:760px){body{grid:"view" 1fr "play" auto "nav" auto/100%}nav{flex-direction:row;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}nav b{display:none}
 footer:not(.full){grid-template-columns:48px minmax(0,1fr) auto;grid-template-areas:"art meta ctl" "time time time" "extra extra extra";gap:5px 10px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}footer:not(.full) :is([data-p=shuffle],[data-p=repeat],[data-p=prev]){display:none}footer:not(.full) #art{width:48px;height:48px}footer:not(.full) #extra{justify-content:center;gap:18px}footer:not(.full) #vol{display:none}#queue{bottom:190px}}
+
+.source-tag{color:var(--hot);font-size:11px;white-space:nowrap;opacity:.9}
+.provider-status{color:var(--mute);font-size:12px;line-height:1.7;margin:10px 0 16px;overflow-wrap:anywhere}
+.settings-card{max-width:760px;background:var(--card);border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:16px;margin:16px 0}
+.settings-card h2{margin:0 0 10px}.settings-card p{line-height:1.65;color:var(--mute)}.settings-card a{color:var(--hot);text-decoration:underline}.settings-card code{font-size:12px}
+.settings-card input{min-width:min(100%,320px);flex:1}
+@media(max-width:760px){nav{overflow-x:auto;gap:4px}nav a{white-space:nowrap;padding:9px 8px;font-size:12px}.row{flex-wrap:wrap}.row>div[data-a=play]{flex-basis:calc(100% - 64px)}}
