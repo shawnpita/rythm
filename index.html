@@ -247,7 +247,37 @@
     <div id="npPager" class="np-pager">
       <!-- Page 1: Player View (Desktop: Left column | Mobile: Main swipe page) -->
       <div class="np-mobile-frame np-page-player">
-        <div class="np-artwork-stage">
+        <div class="np-media-swipe" id="npMediaSwipe" aria-label="Swipe between lyrics, artwork and CD">
+          <section class="np-lyrics" id="npLyricsCard">
+        <div class="np-lyrics-bar">
+          <form id="lyricsQuickSearch" class="np-lyrics-search-bar" role="search" aria-label="Search lyrics">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="lyricsQuickInput" name="q" type="search" placeholder="Search lyrics..." autocomplete="off" aria-label="Search lyrics by artist or song">
+            <button type="submit" id="lyricsSearchBtn" class="np-lyrics-search-btn" data-lyrics-search-submit aria-label="Search lyrics for this track" title="Search lyrics">Find</button>
+          </form>
+          <div class="np-lyrics-meta-bar">
+            <span id="lyricsSyncBadge" class="lyrics-sync-badge" hidden></span>
+            <span id="lyricsSourceLabel" class="lyrics-source-label"></span>
+            <div class="np-lyrics-actions">
+              <button type="button" class="lyrics-chip-btn" data-lyrics-edit-query>Edit</button>
+              <button type="button" class="lyrics-chip-btn" data-lyrics-clear id="lyricsClearBtn" hidden>Clear</button>
+              <button type="button" id="lyricsToggle" class="np-lyrics-expand" data-player-lyrics aria-label="Expand or collapse lyrics" aria-expanded="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="lyricsStatusHint" class="lyrics-status-hint" hidden></div>
+        <div id="lyricsContent" hidden>
+          <form id="lyricsQueryForm" class="lyrics-query-form" hidden>
+            <input name="artist" type="text" placeholder="Artist name" autocomplete="off" aria-label="Lyrics artist name">
+            <input name="title" type="text" placeholder="Song title" autocomplete="off" aria-label="Lyrics song title">
+            <button type="submit" class="primary-btn">Find</button>
+          </form>
+          <div id="lyricsLines" class="lyrics-lines"></div>
+        </div>
+      </section>
+          <div class="np-artwork-stage">
           <div id="npArt" class="np-art" role="img" aria-label="Track artwork"></div>
           <header class="np-header">
             <button type="button" class="np-float-btn" data-player-minimise aria-label="Minimise player">
@@ -272,9 +302,18 @@
             <button type="button" role="menuitem" data-player-close>Close player</button>
           </div>
         </div>
-
+          <div class="np-artwork-stage np-cd-artwork-stage" aria-label="Current song CD artwork">
+            <div class="np-disc-stage"><div class="cd-cover np-now-playing-cd" id="npCdCover" role="img" aria-label="Current song compact disc">
+            <img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">
+            <img class="cd-disc-art np-now-playing-cd-disc" id="npCdDiscArt" alt="" draggable="false" referrerpolicy="no-referrer">
+            <img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">
+            <span class="cd-sheen" aria-hidden="true"></span>
+          </div></div>
+          </div>
+        </div>
         <div class="np-sheet">
           <div class="np-track-row">
+            <button type="button" class="np-track-like" data-p="like" aria-label="Like current song" title="Like">♡</button>
             <div class="np-track-meta">
               <strong id="npTitle">Nothing playing</strong>
               <span id="npArtist">Choose a song to get started</span>
@@ -306,57 +345,15 @@
           </div>
 
           <div class="np-tools">
-            <button data-p="like" aria-label="Like current track">♡ <span>Like</span></button>
             <button data-p="equalizer" class="np-eq" aria-label="Open equalizer and amplifier"><span class="eq-glyph">▥</span><span>Equalizer</span></button>
             <button data-p="queue" aria-label="Open playback queue">☷ <span>Queue</span></button>
             <button data-p="mute" aria-label="Mute audio">◖ <span>Mute</span></button>
           </div>
         </div>
-      </div>
+</div>
 
       <!-- Center CD stage and the shared lyrics panel: desktop columns / mobile swipe page 2 -->
-      <section class="np-disc-page" id="npDiscPage" aria-label="Album disc and lyrics">
-        <div class="np-disc-stage">
-          <div class="cd-cover np-now-playing-cd" id="npCdCover" role="img" aria-label="Current song compact disc">
-            <img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">
-            <img class="cd-disc-art np-now-playing-cd-disc" id="npCdDiscArt" alt="" draggable="false" referrerpolicy="no-referrer">
-            <img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">
-            <span class="cd-sheen" aria-hidden="true"></span>
-          </div>
-          <span class="np-disc-caption">NOW SPINNING</span>
-        </div>
-
-      <!-- Lyrics share the same panel on desktop and sit below the disc on mobile. -->
-      <section class="np-lyrics" id="npLyricsCard">
-        <div class="np-lyrics-bar">
-          <form id="lyricsQuickSearch" class="np-lyrics-search-bar" role="search" aria-label="Search lyrics">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input id="lyricsQuickInput" name="q" type="search" placeholder="Search lyrics..." autocomplete="off" aria-label="Search lyrics by artist or song">
-            <button type="submit" id="lyricsSearchBtn" class="np-lyrics-search-btn" data-lyrics-search-submit aria-label="Search lyrics for this track" title="Search lyrics">Find</button>
-          </form>
-          <div class="np-lyrics-meta-bar">
-            <span id="lyricsSyncBadge" class="lyrics-sync-badge" hidden></span>
-            <span id="lyricsSourceLabel" class="lyrics-source-label"></span>
-            <div class="np-lyrics-actions">
-              <button type="button" class="lyrics-chip-btn" data-lyrics-edit-query>Edit</button>
-              <button type="button" class="lyrics-chip-btn" data-lyrics-clear id="lyricsClearBtn" hidden>Clear</button>
-              <button type="button" id="lyricsToggle" class="np-lyrics-expand" data-player-lyrics aria-label="Expand or collapse lyrics" aria-expanded="false">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>
-              </button>
-            </div>
-          </div>
-        </div>
-        <div id="lyricsStatusHint" class="lyrics-status-hint" hidden></div>
-        <div id="lyricsContent" hidden>
-          <form id="lyricsQueryForm" class="lyrics-query-form" hidden>
-            <input name="artist" type="text" placeholder="Artist name" autocomplete="off" aria-label="Lyrics artist name">
-            <input name="title" type="text" placeholder="Song title" autocomplete="off" aria-label="Lyrics song title">
-            <button type="submit" class="primary-btn">Find</button>
-          </form>
-          <div id="lyricsLines" class="lyrics-lines"></div>
-        </div>
-      </section>
-      </section>
+      
     </div>
   </section>
   </div>
