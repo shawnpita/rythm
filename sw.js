@@ -1,4 +1,4 @@
-const CACHE='rythm-v23-account-aware-search';
+const CACHE='rythm-v24-fast-catalogues-variants';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
