@@ -200,13 +200,13 @@ function rows(list,pl){
  return list.length?list.map((t,i)=>{
   const canPlay=!!t.youtubeVideoId||!!t.embedUrl||!!t.url||t.playable===true||t.source==='local';
   const action=canPlay?'play':t.source==='listenbrainz'?'resolve':'find-full';
-  const badge=t.isPreview
-   ? '<span class="result-badge preview">Preview · 30 sec</span>'
-   : t.embedUrl&&['Apple Music','Spotify'].includes(t.embedProvider)
-    ? '<span class="result-badge full">In-app player</span>'
+  const badge=t.requiresAccount
+   ? '<span class="result-badge unavailable">Account-dependent player</span>'
+   : t.isPreview
+    ? '<span class="result-badge preview">Preview · 30 sec</span>'
     : t.youtubeVideoId||t.embedUrl
      ? '<span class="result-badge full">Play in Rythm</span>'
-    : canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
+     : canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
   const actions=canPlay?'<button data-a="like" aria-label="Like track">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
   const creditParts=[t.attribution,t.license].filter(Boolean);
   const details=creditParts.length
@@ -301,21 +301,28 @@ function render(){
    const appleEmbeds=[];
    for(const preview of result.previews||[]){
     const parsed=officialEmbedFor(preview.page);
-    if(!parsed.error&&parsed.provider==='Apple Music')appleEmbeds.push({...preview,id:'apple-embed:'+preview.id,source:'official-embed',url:'',isPreview:false,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height,embedNote:parsed.note,playable:true,attribution:'Official embedded player'});
+    if(!parsed.error&&parsed.provider==='Apple Music')appleEmbeds.push({...preview,id:'apple-embed:'+preview.id,source:'official-embed',url:'',isPreview:false,requiresAccount:true,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height,embedNote:parsed.note,playable:true,attribution:'Official embedded player'});
    }
+   const accountPlayers=[
+    ...officialTracks.filter(item=>item.requiresAccount),
+    ...appleEmbeds
+   ];
    const unifiedTracks=[...(result.tracks||[])];
-   for(const official of [...officialTracks,...appleEmbeds]){
+   for(const official of officialTracks.filter(item=>!item.requiresAccount)){
     if(!unifiedTracks.some(item=>(item.youtubeVideoId&&item.youtubeVideoId===official.youtubeVideoId)||(item.embedUrl&&item.embedUrl===official.embedUrl)))unifiedTracks.push(official);
    }
    const fullMarkup=unifiedTracks.length
-    ? rows(unifiedTracks)
-    : '<p class="note">No matching full-length version was found yet. Try including the artist name.</p>';
+    ? '<section class="full-results"><h2>Full-length options</h2>'+rows(unifiedTracks)+'</section>'
+    : '<p class="note">No freely playable full-length source was verified for this recording. Account-dependent platform players and short previews are listed separately below.</p>';
+   const accountMarkup=accountPlayers.length
+    ? '<section class="account-players"><h2>Platform players</h2><p class="note">Playback length depends on the platform, your account and regional availability. These are not verified free full-track streams.</p>'+rows(accountPlayers)+'</section>'
+    : '';
    const applePreviewIds=new Set(appleEmbeds.map(item=>String(item.id).replace(/^apple-embed:/,'')));
    const remainingPreviews=(result.previews||[]).filter(item=>!applePreviewIds.has(String(item.id)));
    const previewMarkup=remainingPreviews.length
-    ? '<section class="preview-results"><h2>Preview available</h2><p class="note">These are short previews, not complete songs.</p>'+rows(remainingPreviews)+'</section>'
+    ? '<section class="preview-results"><h2>Short previews</h2><p class="note">These are short previews, not complete songs.</p>'+rows(remainingPreviews)+'</section>'
     : '';
-   $('#res').innerHTML=fullMarkup+previewMarkup;
+   $('#res').innerHTML=fullMarkup+accountMarkup+previewMarkup;
    paint();
   };
  }
