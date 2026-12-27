@@ -62,6 +62,14 @@ Search is routed through the `StreamResolver` in `streaming/stream-resolver.js`.
 
 ListenBrainz recent listening history and MusicBrainz recording metadata provide identity/discovery only. Neither service supplies audio streams. ListenBrainz's current metadata lookup endpoint requires a user token; Rythm does not require one for its public recent-listens feature. MusicBrainz requests are throttled to no more than one request per second per browser session and cached for seven days. For a descriptive MusicBrainz User-Agent, deploy `workers/music-proxy.js` on a free Cloudflare Workers plan and enter its URL in Providers. Browser JavaScript cannot reliably override the browser's User-Agent header.
 
+### Search latency and alternate versions
+
+- Identity metadata is requested in parallel with the playable catalogues and has a short time budget. A slow MusicBrainz/ListenBrainz response no longer delays the first catalogue results.
+- Providers fail independently. Search responses are cached in memory for 90 seconds (empty results for 15 seconds), and identical requests share one in-flight search.
+- Exact recordings remain separate from alternate edits. Remixes, covers, live versions, acoustic takes, instrumental arrangements, slowed/reverb and sped-up/TikTok-style edits appear in **Other versions & edits** when the title/artist evidence is strong enough. They are not labelled as the original studio master.
+- Optional **official YouTube Data API** search returns only public, embeddable videos, and playback stays in YouTube's official player. Add the private Worker secret `YOUTUBE_API_KEY` to enable it. The default YouTube Data API quota currently allows 100 `search.list` calls per day; Rythm caches each query for six hours. Quotas and availability can change.
+- The existing YouTube Music catalogue route is an undocumented web-client interface, used only for metadata discovery. It may change or be rate-limited. Neither YouTube route extracts, downloads, proxies or re-hosts YouTube audio.
+
 ### Matching and playback
 
 - Normalize accents, punctuation, remaster suffixes and featured-artist markers.
@@ -74,7 +82,7 @@ ListenBrainz recent listening history and MusicBrainz recording metadata provide
 
 ### Official platform players for mainstream releases
 
-The Search page also accepts a public YouTube, SoundCloud or Spotify URL, plus a Bandcamp `EmbeddedPlayer` URL. Rythm embeds the platform's official player rather than extracting its media URL. This can make a full mainstream recording playable when an artist, label or platform has made that release available to the listener. YouTube's player handles its own ads and regional restrictions; SoundCloud respects the creator's embed/playback permissions; Spotify generally requires Premium for full-song streaming; free accounts may receive preview-only playback, and account/region restrictions still apply; Bandcamp follows the artist's listening settings. These embeds are not direct Rythm audio streams, do not enter Rythm's queue/equalizer, and do not bypass subscriptions, private tracks, DRM or regional controls. Users can search the platform from the external catalogue links, then paste the selected public track/video URL into **Play from an official platform**. Bandcamp requires the URL from the album's Share/Embed code.
+The Search page accepts public YouTube and SoundCloud URLs, TikTok post URLs, Spotify URLs, and Bandcamp `EmbeddedPlayer` URLs. Rythm embeds the platform's official player rather than extracting its media URL. This can make a full recording or alternate edit playable when the creator/platform makes it available. YouTube handles its own ads, embedding and regional restrictions; SoundCloud respects creator embed permissions; Spotify availability depends on account and region; Bandcamp follows the artist's listening settings; TikTok plays the video/post through its official Embed Player, including whatever sound the creator attached. TikTok's Display API requires an approved app and the authorising user's `video.list` scope; it is not a public catalogue search by song title. These embeds are not direct Rythm audio streams, do not enter Rythm's queue/equalizer, and do not bypass subscriptions, private tracks, DRM or regional controls. Users can search TikTok/SoundCloud externally and paste a selected public post or track URL into Search to play the official embed. Bandcamp requires the URL from the album's Share/Embed code.
 
 ### Attribution, licensing and exclusions
 
