@@ -186,8 +186,10 @@ function rows(list,pl){
   const action=canPlay?'play':t.source==='listenbrainz'?'resolve':'find-full';
   const badge=t.isPreview
    ? '<span class="result-badge preview">Preview · 30 sec</span>'
-   : t.youtubeVideoId||t.embedUrl
-    ? '<span class="result-badge full">Play in Rythm</span>'
+   : t.embedUrl&&['Apple Music','Spotify'].includes(t.embedProvider)
+    ? '<span class="result-badge full">In-app player</span>'
+    : t.youtubeVideoId||t.embedUrl
+     ? '<span class="result-badge full">Play in Rythm</span>'
     : canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
   const actions=canPlay?'<button data-a="like" aria-label="Like track">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
   const creditParts=[t.attribution,t.license].filter(Boolean);
@@ -219,7 +221,7 @@ function officialEmbedFor(input){
  if(host==='open.spotify.com'){
   const match=url.pathname.match(/^\/(?:embed\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)\/?$/);
   if(!match)return {error:'Paste a Spotify track, album, playlist or episode link.'};
-  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Official Spotify embed. Full-song streaming generally requires Spotify Premium; free accounts may receive preview-only playback. Spotify also applies its own account and regional restrictions.'};
+  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Official Spotify embed. Playback length and availability depend on the listener’s Spotify account, region and the rights-holder’s settings.'};
  }
  if(host==='music.apple.com'){
   const match=url.pathname.match(/^\/([a-z]{2})\/(album|song|playlist)\/([^/]+)\/(\d+)\/?$/i);
@@ -256,7 +258,7 @@ function officialTracksFor(identity){
   if(parsed.provider==='YouTube'){
    const match=parsed.src.match(/embed\/([A-Za-z0-9_-]{11})/);
    if(match)results.push({...base,youtubeVideoId:match[1],playable:true});
-  }else results.push({...base,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height||315,playable:true});
+  }else results.push({...base,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height||315,embedNote:parsed.note||'',playable:true});
  }
  return results;
 }
@@ -283,7 +285,7 @@ function render(){
    const appleEmbeds=[];
    for(const preview of result.previews||[]){
     const parsed=officialEmbedFor(preview.page);
-    if(!parsed.error&&parsed.provider==='Apple Music')appleEmbeds.push({...preview,id:'apple-embed:'+preview.id,source:'official-embed',url:'',isPreview:false,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height,playable:true,attribution:'Official Apple Music player'});
+    if(!parsed.error&&parsed.provider==='Apple Music')appleEmbeds.push({...preview,id:'apple-embed:'+preview.id,source:'official-embed',url:'',isPreview:false,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height,embedNote:parsed.note,playable:true,attribution:'Official embedded player'});
    }
    const unifiedTracks=[...(result.tracks||[])];
    for(const official of [...officialTracks,...appleEmbeds]){
