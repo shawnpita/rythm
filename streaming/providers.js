@@ -65,6 +65,7 @@ async function youtubeMusicSearch(query, identity = {}) {
     source: 'youtube',
     title: item.title || '',
     artist: item.artist || '',
+    description: item.description || '',
     album: item.album || '',
     art: item.art || '',
     duration: Number(item.duration) || 0,
