@@ -1,42 +1,75 @@
 import {audius,jamendo,archiveMusic,stations,appleSearch,musicBrainzSearch,listenBrainzRecent} from './providers.js';
 import {createAudioEffects} from './audio-effects.js';
+import {StreamResolver} from './streaming/stream-resolver.js';
+import {createStreamProviders,previewProvider} from './streaming/providers.js';
+import {lookupRecording} from './identity/recording-lookup.js';
 const $=s=>document.querySelector(s), audio=$('#audio'), view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const clock=s=>isFinite(s)?`${s/60|0}:${String(s%60|0).padStart(2,'0')}`:'0:00';
 const toast=m=>{$('#toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$('#toast').textContent='',3500)};
-const dbp=new Promise((ok,no)=>{const r=indexedDB.open('rythm',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files');if(!d.objectStoreNames.contains('incomingShares'))d.createObjectStore('incomingShares',{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const dbp=new Promise((ok,no)=>{const r=indexedDB.open('rythm',3);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files');if(!d.objectStoreNames.contains('incomingShares'))d.createObjectStore('incomingShares',{keyPath:'id'});if(!d.objectStoreNames.contains('lookups'))d.createObjectStore('lookups')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=async(store,mode,fn)=>{const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error||new Error('Storage transaction aborted'))})};
 let lib={likes:[],recent:[],local:[],playlists:[],queue:[],index:0,pos:0,volume:1,shuffle:false,repeat:'off',original:null};
 const save=()=>tx('kv','readwrite',s=>s.put(lib,'lib')).catch(()=>toast('Could not save. Storage may be full.'));
 const cur=()=>lib.queue[lib.index];
 let blobUrl, lists=[], loadId=0;
 const soundEffects=createAudioEffects(audio,toast);
+const streamResolver=new StreamResolver({
+ identityLookup:query=>lookupRecording(query,{
+  getCache:key=>tx('lookups','readonly',s=>s.get(key)),
+  setCache:(key,value)=>tx('lookups','readwrite',s=>s.put(value,key))
+ }),
+ providers:createStreamProviders(),
+ previewProvider,
+ onReject:entry=>console.debug('[Rythm resolver] rejected',entry.providerId,entry.reason,entry.candidate?.track?.title||'')
+});
+const PLAYABLE_SOURCES=new Set(['audius','jamendo','archive','openverse','wikimedia','apple-preview','radio','local']);
+let activeCandidateIndex=0,activeTrackId='';
 
-async function load(play=true,at=0){
+async function load(play=true,at=0,candidateIndex=0){
  const t=cur(), id=++loadId; if(!t)return;
- if(!['audius','jamendo','archive','radio','local'].includes(t.source)){
+ if(!PLAYABLE_SOURCES.has(t.source)&&!t.playable&&!t.url){
   audio.pause();audio.removeAttribute('src');
-  return toast('This is a catalogue reference or short preview, not a full stream. Search for a full playable match.');
+  return toast('No playable audio source is attached to this result.');
  }
  if(play&&t.source!=='local'&&!navigator.onLine)return toast('You are offline. Only local music can play.');
  let src=t.url;
- if(t.source==='local'){const f=await tx('files','readonly',s=>s.get(t.id));if(id!==loadId)return;if(!f){audio.pause();audio.removeAttribute('src');return toast('That file is no longer stored here')}if(blobUrl)URL.revokeObjectURL(blobUrl);src=blobUrl=URL.createObjectURL(f)}
- audio.src=src;lib.pos=at;
- if(at&&!t.live)audio.addEventListener('loadedmetadata',()=>audio.currentTime=at,{once:true});
- if(play){audio.play().catch(()=>toast('Playback could not start. Check the stream and try again.'));lib.recent=[t,...lib.recent.filter(x=>x.id!==t.id)].slice(0,50)}
- if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined'){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,artwork:t.art?[{src:t.art}]:[]})}catch{}}
- paint();save()}
+ if(t.source==='local'){
+  const f=await tx('files','readonly',s=>s.get(t.id));if(id!==loadId)return;
+  if(!f){audio.pause();audio.removeAttribute('src');return toast('That file is no longer stored here')}
+  if(blobUrl)URL.revokeObjectURL(blobUrl);src=blobUrl=URL.createObjectURL(f);
+ }else if(Array.isArray(t.streamCandidates)&&t.streamCandidates.length){
+  const candidates=t.streamCandidates.filter(item=>item.streamUrl);
+  if(!candidates.length)return toast('No playable stream URL was returned.');
+  candidateIndex=Math.max(0,Math.min(candidateIndex,candidates.length-1));
+  const candidate=candidates[candidateIndex];
+  src=candidate.streamUrl;activeCandidateIndex=candidateIndex;activeTrackId=t.id;
+  t.activeSource=candidate.providerId;t.url=src;
+  t.activeAttribution=candidate.attribution||candidate.providerId;
+ }
+ if(!src){audio.pause();audio.removeAttribute('src');return toast('This result does not contain a direct audio stream.')}
+ audio.src=src;lib.pos=at;audio.load();
+ if(at&&!t.live)audio.addEventListener('loadedmetadata',()=>{if(id===loadId)audio.currentTime=at},{once:true});
+ if(play){
+  audio.play().catch(()=>toast('Playback could not start. Trying another available stream.'));
+  lib.recent=[t,...lib.recent.filter(x=>x.id!==t.id)].slice(0,50);
+ }
+ if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined'){
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album||'',artwork:t.art?[{src:t.art}]:[]});navigator.mediaSession.playbackState=play?'playing':'paused'}catch{}
+ }
+ paint();save()
+}
 function mix(){const rest=lib.queue.splice(lib.index+1);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}lib.queue.push(...rest)}
 function playList(list,i=0){lib.queue=[...list];lib.index=i;if(lib.shuffle){lib.original=[...list];mix()}load()}
 const P={
- toggle(){if(!cur())return;if(!['audius','jamendo','archive','radio','local'].includes(cur().source))return toast('This is a catalogue reference or short preview, not a full stream. Search for a full playable match.');if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
+ toggle(){if(!cur())return;if(!PLAYABLE_SOURCES.has(cur().source)&&!cur().playable&&!cur().url)return toast('This result has no direct audio stream.');if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos,cur().activeCandidateIndex||0);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
  next(auto){if(auto===true&&lib.repeat==='one'){audio.currentTime=0;return audio.play()}if(lib.index<lib.queue.length-1)lib.index++;else if(lib.repeat==='all')lib.index=0;else return;load()},
  prev(){if(!cur())return;if(audio.currentTime>3&&!cur().live)return audio.currentTime=0;lib.index=lib.index?lib.index-1:lib.queue.length-1;load()},
  shuffle(){if(!cur())return toast('Play something first');lib.shuffle=!lib.shuffle;if(lib.shuffle){lib.original=[...lib.queue];mix()}else if(lib.original){const id=cur().id;lib.queue=lib.original;lib.index=Math.max(0,lib.queue.findIndex(t=>t.id===id))}paint();save()},
  repeat(){lib.repeat={off:'all',all:'one',one:'off'}[lib.repeat];paint();save()},
  mute(){audio.muted=!audio.muted;paint()},
  like(t=cur()){if(!t)return;const i=lib.likes.findIndex(x=>x.id===t.id);i<0?lib.likes.unshift(t):lib.likes.splice(i,1);save();paint();toast(i<0?'Added to Liked songs':'Removed from Liked songs')},
- queue(){$('#queue').hidden=!$('#queue').hidden;paint()},equalizer(){$('#eqDialog').showModal();soundEffects.refresh()}};
+ queue(){const panel=$('#queue');panel.hidden=!panel.hidden;panel.setAttribute('aria-hidden',String(panel.hidden));if(!panel.hidden)$('#queueItems').focus();paint()},equalizer(){$('#eqDialog').showModal();soundEffects.refresh()}};
 function expandPlayer(){if(!cur())return toast('Choose a track first');$('#miniPlayer').hidden=true;$('#nowPlaying').hidden=false;$('.np-scroll').scrollTop=0}
 function minimisePlayer(){$('#nowPlaying').hidden=true;$('#miniPlayer').hidden=false}
 function paint(){
@@ -47,7 +80,7 @@ function paint(){
   $('#npArt').style.backgroundImage=t.art?'url("'+encodeURI(t.art)+'")':'';
   $('#npTitle').textContent=t.title||'Unknown title';
   $('#npArtist').textContent=[t.artist,t.album].filter(Boolean).join(' · ')||'Unknown artist';
-  $('#npSource').textContent=({audius:'AUDIUS',jamendo:'JAMENDO',archive:'INTERNET ARCHIVE',radio:'LIVE RADIO',local:'ON THIS DEVICE',listenbrainz:'LISTENBRAINZ'}[t.source]||'RYTHM PLAYER');
+  $('#npSource').textContent=({audius:'AUDIUS',jamendo:'JAMENDO',archive:'INTERNET ARCHIVE',openverse:'OPENVERSE',wikimedia:'WIKIMEDIA COMMONS','apple-preview':'APPLE MUSIC PREVIEW',radio:'LIVE RADIO',local:'ON THIS DEVICE',listenbrainz:'LISTENBRAINZ'}[t.activeSource||t.source]||'RYTHM PLAYER');
   $('#seek').disabled=!!t.live;$('#npSeek').disabled=!!t.live;
  }else{
   $('#npTitle').textContent='Nothing playing';$('#npArtist').textContent='Choose a song to get started';
@@ -59,39 +92,24 @@ function paint(){
  document.querySelectorAll('[data-p=mute]').forEach(b=>b.classList.toggle('on',audio.muted));
  document.querySelectorAll('[data-p=like]').forEach(b=>{const liked=lib.likes.some(x=>x.id===t?.id);b.textContent=b.closest('.np-tools')?(liked?'♥ Like':'♡ Like'):(liked?'♥':'♡');b.classList.toggle('on',liked)});
  document.querySelectorAll('[data-id]').forEach(e=>e.classList.toggle('on',e.dataset.id===t?.id));
- if(!$('#queue').hidden)$('#queue').innerHTML='<h2>Queue</h2><button data-q="clear">Clear queue</button>'+lib.queue.map((x,i)=>'<div class="row '+(i===lib.index?'on':'')+'"><div data-q="'+i+'"><strong>'+esc(x.title)+'</strong><span>'+esc(x.artist)+'</span></div><button data-r="'+i+'">Remove</button></div>').join('');
+ if(!$('#queue').hidden)$('#queueItems').innerHTML='<button class="queue-clear" data-q="clear">Clear upcoming</button>'+lib.queue.map((x,i)=>'<div class="row queue-row '+(i===lib.index?'on':'')+'"><div data-q="'+i+'" role="button" tabindex="0"><strong>'+esc(x.title)+'</strong><span>'+esc(x.artist)+'</span><small class="queue-source">'+esc(x.activeSource||x.source||'Rythm')+'</small></div><button data-r="'+i+'" aria-label="Remove '+esc(x.title)+' from queue">×</button></div>').join('');
 }
 function rows(list,pl){
  const l=lists.push({list,pl})-1;
  return list.length?list.map((t,i)=>{
-  const action=t.source==='listenbrainz'?'resolve':(['metadata','apple-preview'].includes(t.source)?'open':'play');
-  const source=({audius:'Audius',jamendo:'Jamendo',archive:'Internet Archive',radio:'Live radio',local:'On this device','apple-preview':'Apple Music preview only',metadata:'MusicBrainz reference',listenbrainz:'ListenBrainz history'})[t.source]||'Music';
-  const canPlay=['audius','jamendo','archive','radio','local'].includes(t.source);
-  const actions=canPlay?'<button data-a="like">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
-  return '<div class="row" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<img src="'+esc(t.art)+'" alt="" loading="lazy">':'<div class="cover-fallback" aria-hidden="true">♫</div>')+'<div data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.duration?', '+clock(t.duration):'')+'</span></div>'+(t.source==='listenbrainz'?'<span class="source-tag">Find a full playable match</span>':'')+actions+(t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':'')+'<span class="source-tag">'+source+'</span>'+(t.page?'<a class="note" href="'+esc(/^https?:/.test(t.page)?t.page:'#')+'" target="_blank" rel="noopener">Open source ↗</a>':'')+'</div>';
- }).join(''):'<p class="note">Nothing here yet.</p>';
+  const source=({audius:'Audius',jamendo:'Jamendo',archive:'Internet Archive',openverse:'Openverse',wikimedia:'Wikimedia Commons',radio:'Live radio',local:'On this device','apple-preview':'Apple Music preview',metadata:'Catalogue reference',listenbrainz:'ListenBrainz history'})[t.activeSource||t.source]||'Music';
+  const canPlay=!!t.url||t.playable===true||t.source==='local';
+  const action=canPlay?'play':t.source==='listenbrainz'?'resolve':'find-full';
+  const badge=t.isPreview?'<span class="result-badge preview">Preview · 30 sec</span>':canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
+  const actions=canPlay?'<button data-a="like" aria-label="Like track">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
+  const findFull=t.isPreview?'<button data-a="find-full">Find full version</button>':(!canPlay?'<button data-a="find-full">Find full version</button>':'');
+  const attribution=t.activeAttribution||t.attribution||t.license||source;
+  return '<div class="row music-result" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<img src="'+esc(t.art)+'" alt="" loading="lazy">':'<div class="cover-fallback" aria-hidden="true">♫</div>')+'<div class="music-result-main" data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.album?' · '+esc(t.album):'')+(t.duration?' · '+clock(t.duration):'')+'</span></div>'+badge+actions+findFull+(t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':'')+'<small class="result-attribution">'+esc(attribution)+'</small>'+(t.page?'<a class="note result-source-link" href="'+esc(/^https?:/.test(t.page)?t.page:'#')+'" target="_blank" rel="noopener">Source details ↗</a>':'')+'</div>';
+ }).join(''):'<p class="note">No playable tracks found.</p>';
 }
 async function searchEverywhere(query){
- const providers=[
-  ['Audius',()=>audius.search(query)],
-  ['Jamendo',()=>jamendo.search(query)],
-  ['Internet Archive',()=>archiveMusic.search(query)],
-  ['Apple Music references',()=>appleSearch(query)],
-  ['MusicBrainz references',()=>musicBrainzSearch(query)]
- ];
- const playableSources=new Set(['audius','jamendo','archive']);
- const results=await Promise.allSettled(providers.map(([,run])=>run()));
- const tracks=[],references=[],status=[];
- results.forEach((result,i)=>{
-  if(result.status==='fulfilled'){
-   const returned=Array.isArray(result.value)?result.value:[];
-   const playable=returned.filter(t=>playableSources.has(t.source)&&typeof t.url==='string'&&t.url.trim());
-   const refs=returned.filter(t=>!playableSources.has(t.source)||!t.url);
-   tracks.push(...playable);references.push(...refs);
-   status.push(providers[i][0]+': '+playable.length+' full-track streams'+(refs.length?', '+refs.length+' references/previews only':''));
-  }else status.push(providers[i][0]+': '+(result.reason?.message||'unavailable'));
- });
- return {tracks,references,status};
+ const result=await streamResolver.search(query);
+ return {tracks:result.tracks||[],previews:result.previews||[],status:result.status||[]};
 }
 let renderId=0;
 async function fill(sel,fn){const id=renderId,el=$(sel);el.innerHTML='<p class="note">Loading…</p>';try{const data=await fn();if(id===renderId){el.innerHTML=rows(data);paint()}}catch(e){if(id===renderId)el.innerHTML=`<p class="note">${esc(navigator.onLine?e.message:'You are offline')}. Try again shortly.</p>`}}
@@ -107,9 +125,10 @@ function render(){
    $('#sourceStatus').textContent='Contacting music providers…';
    const result=await searchEverywhere(query);if(id!==renderId)return;
    $('#sourceStatus').innerHTML=result.status.map(x=>`<span>${esc(x)}</span>`).join(' · ');
-   const encoded=encodeURIComponent(query);$('#externalLinks').innerHTML=`Also search official catalogues: <a href="https://www.youtube.com/results?search_query=${encoded}" target="_blank" rel="noopener">YouTube</a> · <a href="https://open.spotify.com/search/${encoded}" target="_blank" rel="noopener">Spotify</a> · <a href="https://soundcloud.com/search/sounds?q=${encoded}" target="_blank" rel="noopener">SoundCloud</a>`;
-   $('#res').innerHTML=result.tracks.length?rows(result.tracks):'<p class="note">No full playable version was found in the connected catalogues. Try another spelling, artist name, or provider. Preview and metadata-only results are not treated as playable tracks.</p>';
-   if(result.references.length)$('#res').insertAdjacentHTML('beforeend','<section class="reference-results"><h2>Catalogue references — not full streams</h2><p class="note">These entries help identify the recording, but Rythm cannot play them as a complete song from this source.</p>'+rows(result.references)+'</section>');
+   $('#externalLinks').textContent='Only direct, verified audio streams are marked Full. Preview entries are clearly labelled and can be used to search again for a complete version.';
+   const fullMarkup=result.tracks.length?rows(result.tracks):'<p class="note">No verified full-length stream was found in the free catalogues for this exact recording.</p>';
+   const previewMarkup=result.previews.length?'<section class="preview-results"><h2>Preview fallback</h2><p class="note">These are short previews, not complete songs.</p>'+rows(result.previews)+'</section>':'';
+   $('#res').innerHTML=fullMarkup+previewMarkup;
    paint();
   };
  }
@@ -172,7 +191,7 @@ view.onclick=async e=>{
  if(e.target.closest('[data-share-import]'))return importShared();
  const g=e.target.closest('[data-g]');if(g){if(!$('#audiusResults'))return;renderId++;return fill('#audiusResults',()=>audius.trending(g.dataset.g))}
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,row=b.closest('[data-i]'),p=lib.playlists.find(p=>location.hash==='#pl/'+p.id);
- if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];if(a==='open'){if(t.page)window.open(t.page,'_blank','noopener');else toast('No official source link was returned');return}if(a==='resolve'){const query=[t.title,t.artist].filter(Boolean).join(' ');location.hash='search';setTimeout(()=>{const form=view.querySelector('form');if(form?.elements?.q){form.elements.q.value=query;form.requestSubmit()}},80);return}if(a==='edit'){editLocalTrack(t);return}
+ if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];if(a==='open'){if(t.page)window.open(t.page,'_blank','noopener');else toast('No official source link was returned');return}if(a==='resolve'||a==='find-full'){const query=[t.title,t.artist].filter(Boolean).join(' ');location.hash='search';setTimeout(()=>{const form=view.querySelector('form');if(form?.elements?.q){form.elements.q.value=query;form.requestSubmit()}},80);return}if(a==='edit'){editLocalTrack(t);return}
   if(a==='play')return playList(list,i);if(a==='like')return P.like(t);if(a==='add')return choose(t);
   if(a==='queue'){lib.queue.push(t);lib.original?.push(t);save();paint();return toast('Added to queue')}
   if(a==='dl'){toast('Starting download');try{const r=await fetch(t.download);if(!r.ok)throw 0;const blob=await r.blob(),ext=fileExtension(blob,'mp3');await saveFile(blob,`${t.artist} - ${t.title}.${ext}`.replace(/[\\/:*?"<>|]/g,'_'))}catch{toast('Download failed. The provider may block browser downloads.')}return}
@@ -196,9 +215,27 @@ $('#seek').oninput=$('#npSeek').oninput=e=>{if(isFinite(audio.duration))audio.cu
 $('#vol').oninput=e=>{audio.volume=lib.volume=+e.target.value;save()};
 let saved=0;
 audio.ontimeupdate=()=>{$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
-audio.onplay=audio.onpause=paint;audio.onended=()=>P.next(true);
-audio.onerror=()=>audio.getAttribute('src')&&toast(cur()?.live?'This station is not responding. Try another.':'This track could not be played.');
-if('mediaSession'in navigator)for(const [k,f] of [['play',P.toggle],['pause',()=>audio.pause()],['nexttrack',()=>P.next()],['previoustrack',P.prev]]){try{navigator.mediaSession.setActionHandler(k,f)}catch{}}
+audio.onplay=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='playing'}catch{}paint()};
+audio.onpause=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='paused'}catch{}paint()};
+audio.onended=()=>P.next(true);
+audio.onerror=()=>{
+ const track=cur(),candidates=track?.streamCandidates||[];
+ if(track&&activeTrackId===track.id&&activeCandidateIndex<candidates.length-1){
+  const next=activeCandidateIndex+1;toast('This source failed. Trying '+(candidates[next].providerId||'another source')+'…');load(true,0,next);return;
+ }
+ if(track?.source==='local')toast('This local file could not be played.');
+ else if(track?.isPreview)toast('The preview could not be played. Try Find full version.');
+ else toast(track?.live?'This station is not responding. Try another.':'This stream could not be played by the provider.');
+};
+if('mediaSession'in navigator){
+ const handlers=[
+  ['play',P.toggle],['pause',()=>audio.pause()],['nexttrack',()=>P.next()],['previoustrack',P.prev],
+  ['seekbackward',details=>{audio.currentTime=Math.max(0,audio.currentTime-(details.seekOffset||10))}],
+  ['seekforward',details=>{audio.currentTime=Math.min(audio.duration||Infinity,audio.currentTime+(details.seekOffset||10))}],
+  ['seekto',details=>{if(Number.isFinite(details.seekTime))audio.currentTime=details.seekTime}]
+ ];
+ for(const [key,handler] of handlers){try{navigator.mediaSession.setActionHandler(key,handler)}catch{}}
+}
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='Enter'&&e.target.matches('[role=button]'))e.target.click();else if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();P.toggle()}else if(e.shiftKey&&e.key==='ArrowRight')P.next();else if(e.shiftKey&&e.key==='ArrowLeft')P.prev()});
 let deferredInstallPrompt=null;
 const installButton=$('#install'),installDock=$('#installDock'),installHelpDialog=$('#installHelp');
