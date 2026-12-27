@@ -1,26 +1,127 @@
 import { extractDominantColorFromImage } from './rythm-engine.js';
 
 let threeLoadPromise = null;
+const LOCAL_THREE_SRC = './vendor/three.min.js';
+const CDN_THREE_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+
+function loadScriptOnce(src, crossOrigin = '') {
+  return new Promise((resolve, reject) => {
+    const existing = [...document.scripts].find(s => s.src && (s.getAttribute('src') === src || s.src === new URL(src, location.href).href));
+    if (existing) {
+      if (window.THREE) return resolve(window.THREE);
+      existing.addEventListener('load', () => window.THREE ? resolve(window.THREE) : reject(new Error('Three.js did not initialise.')), { once: true });
+      existing.addEventListener('error', () => reject(new Error(`Could not load ${src}`)), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    if (crossOrigin) script.crossOrigin = crossOrigin;
+    script.onload = () => window.THREE ? resolve(window.THREE) : reject(new Error('Three.js did not initialise.'));
+    script.onerror = () => reject(new Error(`Could not load ${src}`));
+    document.head.appendChild(script);
+  });
+}
+
 function ensureThree() {
   if (window.THREE) return Promise.resolve(window.THREE);
   if (threeLoadPromise) return threeLoadPromise;
-  threeLoadPromise = new Promise((resolve,reject) => {
-    const script=document.createElement('script');
-    script.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-    script.async=true;
-    script.crossOrigin='anonymous';
-    script.onload=()=>window.THREE?resolve(window.THREE):reject(new Error('Three.js did not initialise.'));
-    script.onerror=()=>{threeLoadPromise=null;reject(new Error('The portfolio cassette engine could not be loaded.'));};
-    document.head.appendChild(script);
-  });
+  threeLoadPromise = loadScriptOnce(LOCAL_THREE_SRC)
+    .catch(() => loadScriptOnce(CDN_THREE_SRC, 'anonymous'))
+    .catch(() => {
+      threeLoadPromise = null;
+      throw new Error('The 3D cassette engine could not be loaded.');
+    });
   return threeLoadPromise;
 }
-function setCassetteArchiveError(container,message) {
+
+export function preloadCassetteEngine() {
+  if (typeof document === 'undefined') return Promise.resolve(null);
+  return ensureThree().catch(() => null);
+}
+
+export function computeReelRadii(progress) {
+  const numeric = Number(progress);
+  const clamped = Number.isFinite(numeric) ? Math.min(1, Math.max(0, numeric)) : 0.5;
+  return {
+    left: 0.68 + 0.62 * (1 - clamped),
+    right: 0.68 + 0.62 * clamped
+  };
+}
+
+export function formatCassetteDuration(seconds, isLive = false) {
+  if (isLive) return 'LIVE';
+  const total = Number(seconds);
+  if (!Number.isFinite(total) || total <= 0) return 'C-90';
+  const s = Math.floor(total);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function computeCassetteTilt({ pointerX = 0, pointerY = 0, time = 0, playing = false, reducedMotion = false } = {}) {
+  if (reducedMotion) {
+    return { posY: 0, rotX: 0.15, rotY: -0.16 };
+  }
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, Number.isFinite(Number(v)) ? Number(v) : 0));
+  const px = clamp(pointerX, -1, 1);
+  const py = clamp(pointerY, -1, 1);
+  const t = Number.isFinite(Number(time)) ? Number(time) : 0;
+  return {
+    posY: Math.sin(t * 1.2) * (playing ? 0.07 : 0.045),
+    rotX: 0.15 + py * 0.16,
+    rotY: -0.16 + px * 0.35
+  };
+}
+
+export function computeCassetteFraming(width, height, viewportWidth = width) {
+  const w = Math.max(1, Number(width) || 320);
+  const h = Math.max(1, Number(height) || 320);
+  const aspect = w / h;
+  const desktopView = Number(viewportWidth) >= 960;
+  const fov = desktopView ? 38 : (aspect > 1.1 ? 36 : 35);
+  const tanHalf = Math.tan((fov * Math.PI) / 360);
+  const minVisibleW = desktopView ? 13.6 : 13.2;
+  const minVisibleH = desktopView ? 16.4 : 18.6;
+  const distForW = minVisibleW / (2 * tanHalf * Math.max(0.45, aspect));
+  const distForH = minVisibleH / (2 * tanHalf);
+  const distance = Math.max(desktopView ? 25.5 : 27.5, distForW, distForH);
+  const scale = desktopView ? (w >= 460 ? 1.03 : 0.98) : (aspect < 0.75 ? 0.92 : 0.95);
+  return {
+    aspect,
+    fov,
+    distance,
+    scale,
+    desktopView,
+    lookAtY: desktopView ? 0.45 : -0.35
+  };
+}
+
+function setCassetteArchiveError(container, message, track = null) {
   if(!container)return;
   container.classList.add('ca-archive-error');
   container.dataset.error=String(message||'3D cassette unavailable');
   const hud=container.querySelector('.ca-archive-hud');
-  if(hud)hud.textContent=String(message||'3D cassette unavailable');
+  if(hud){
+    hud.hidden=false;
+    hud.innerHTML='';
+    const card=document.createElement('div');
+    card.className='ca-fallback-card';
+    if(track?.art){
+      const img=document.createElement('img');
+      img.src=track.art;
+      img.alt='';
+      img.className='ca-fallback-art';
+      card.appendChild(img);
+    }
+    const copy=document.createElement('div');
+    copy.className='ca-fallback-copy';
+    const title=document.createElement('strong');
+    title.textContent=track?.title||'Cassette deck';
+    const msg=document.createElement('span');
+    msg.textContent=track?.artist?`${track.artist} · ${message||'2D fallback'}`:String(message||'3D cassette unavailable');
+    copy.append(title,msg);
+    card.appendChild(copy);
+    hud.appendChild(card);
+  }
 }
 function cassetteTrackKey(track) {
   return [track?.id,track?.title,track?.artist,track?.album,track?.art].map(v=>String(v||'')).join('::');
@@ -33,6 +134,7 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
   let refreshAfterBuild=false,syncedLocalIndex=-1;
   let windowTracks=[],localIndex=0;
   const colorCache=new Map();
+  const resolvedColors=new Map();
   const keyForWindow=tracks=>tracks.map(cassetteTrackKey).join('||');
   const chooseWindow=()=>{
     if(!queue.length)return {start:0,tracks:[],local:0};
@@ -46,16 +148,26 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
     const tracks=queue.slice(windowStart,Math.min(queue.length,windowStart+9)).map((track,i)=>({...track,queueIndex:windowStart+i}));
     return {start:windowStart,tracks,local:Math.max(0,Math.min(tracks.length-1,queueIndex-windowStart))};
   };
-  const prepareTracks=async tracks=>Promise.all(tracks.map(async track=>{
-    if(!track.art)return {...track,_cassetteColor:'#c59b7d'};
-    let colorPromise=colorCache.get(track.art);
-    if(!colorPromise){
-      colorPromise=extractDominantColorFromImage(track.art).catch(()=>({hex:'#c59b7d'}));
-      colorCache.set(track.art,colorPromise);
-    }
-    const color=await colorPromise;
-    return {...track,_cassetteColor:color?.hex||'#c59b7d'};
+  const immediateTracks=tracks=>tracks.map(track=>({
+    ...track,
+    _cassetteColor:(track?.art&&resolvedColors.get(track.art))||track?._cassetteColor||'#c59b7d'
   }));
+  const hydrateColorsInBackground=(tracks,token,onColor)=>{
+    tracks.forEach((track,idx)=>{
+      const art=track?.art;
+      if(!art||resolvedColors.has(art))return;
+      let colorPromise=colorCache.get(art);
+      if(!colorPromise){
+        colorPromise=extractDominantColorFromImage(art).catch(()=>({hex:'#c59b7d'}));
+        colorCache.set(art,colorPromise);
+      }
+      colorPromise.then(color=>{
+        const hex=color?.hex||'#c59b7d';
+        resolvedColors.set(art,hex);
+        if(token===buildToken&&requestedVisible)onColor(idx,hex);
+      }).catch(()=>{});
+    });
+  };
   const applyPlayback=()=>{
     instance?.setPlayback(localIndex,playing,position,duration);
     if(localIndex!==syncedLocalIndex){
@@ -86,6 +198,7 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
       localIndex=selected.local;
       windowTracks=selected.tracks;
       applyPlayback();
+      instance?.fit?.();
       building=false;
       return;
     }
@@ -98,17 +211,25 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
     mount.appendChild(runtime);
     windowStart=selected.start;
     localIndex=selected.local;
-    windowTracks=await prepareTracks(selected.tracks);
-    if(token!==buildToken||!requestedVisible){runtime?.remove();runtime=null;building=false;return;}
+    windowTracks=immediateTracks(selected.tracks);
     try{
       await ensureThree();
       if(token!==buildToken||!requestedVisible){runtime?.remove();runtime=null;building=false;return;}
       instance=await initCassetteArchive(runtime,windowTracks,localIndex,onSelect,{playing,position,duration});
+      if(!instance||token!==buildToken||!requestedVisible){
+        if(token!==buildToken||!requestedVisible){instance?.destroy();instance=null;runtime?.remove();runtime=null;}
+        building=false;
+        return;
+      }
       windowSignature=signature;
       syncedLocalIndex=localIndex;
       instance?.setVisible(true);
+      instance?.fit?.();
+      hydrateColorsInBackground(windowTracks,token,(idx,hex)=>{
+        instance?.updateTrackPalette?.(idx,hex);
+      });
     }catch(error){
-      setCassetteArchiveError(runtime,error?.message||'The 3D cassette could not be rendered.');
+      setCassetteArchiveError(runtime,error?.message||'The 3D cassette could not be rendered.',windowTracks[localIndex]);
     }finally{
       building=false;
       if(refreshAfterBuild&&requestedVisible){
@@ -151,6 +272,7 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
     setVisible(visible){
       requestedVisible=!!visible;
       if(!requestedVisible){instance?.setVisible(false);return;}
+      if(instance){instance.setVisible(true);instance.fit?.();}
       rebuild();
     },
     playSound(kind){instance?.playSound?.(kind);},
@@ -165,6 +287,7 @@ export function createCassetteStage({mount,onSelect=()=>{}}={}) {
       syncedLocalIndex=-1;
       refreshAfterBuild=false;
       colorCache.clear();
+      resolvedColors.clear();
     }
   };
 }
@@ -222,7 +345,7 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
 
     const qEl = s => container.querySelector(s);
     const lifecycle = new AbortController();
-    let fitObserver = null, archiveVisibilityObserver = null;
+    let fitObserver = null;
     const activeTimeouts = new Set();
     const trackedTimeout = (fn, delay) => {
       const id = window.setTimeout(() => { activeTimeouts.delete(id); fn(); }, delay);
@@ -237,23 +360,38 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     const n = D.length, cl = (v, a, b) => Math.min(b, Math.max(a, v));
 
     if (!window.THREE) {
-      setCassetteArchiveError(container, "The 3D engine could not be loaded. Check your connection and try again.");
-      return;
+      setCassetteArchiveError(container, "The 3D engine could not be loaded. Check your connection and try again.", queueTracks[initialIndex]);
+      return null;
     }
     let R;
     try {
       R = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     } catch (e) {
-      setCassetteArchiveError(container, "WebGL is unavailable in this browser.");
-      return;
+      setCassetteArchiveError(container, "WebGL is unavailable in this browser.", queueTracks[initialIndex]);
+      return null;
     }
+    let isSoftwareGl = false;
+    try {
+      const gl = R.getContext();
+      const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      const rendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl?.getParameter?.(gl.RENDERER) || '');
+      isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(rendererStr);
+    } catch (_) {}
 
-    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    canvas.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      stopCassetteRender();
+    }, { signal: lifecycle.signal });
+    canvas.addEventListener('webglcontextrestored', () => {
+      startCassetteRender();
+    }, { signal: lifecycle.signal });
+
+    R.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     R.outputEncoding = THREE.sRGBEncoding;
     R.toneMapping = THREE.ACESFilmicToneMapping;
-    R.toneMappingExposure = 1.08;
+    R.toneMappingExposure = 1.1;
     R.shadowMap.enabled = true;
-    R.shadowMap.type = THREE.PCFSoftShadowMap;
+    R.shadowMap.type = isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
     const bg = () => {
       const c = getComputedStyle(container).backgroundColor;
@@ -269,13 +407,13 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     /* ═══════════════════════════════════════════════════════════════════
        STUDIO LIGHTING & PHYSICAL SHADOW RIG
        ═══════════════════════════════════════════════════════════════════ */
-    S.add(new THREE.HemisphereLight(0xf6f7fb, 0x403b36, .52));
+    S.add(new THREE.HemisphereLight(0xf6f7fb, 0x45403b, .58));
 
     const key = new THREE.DirectionalLight(0xfff1de, 1.35);
     key.position.set(-5.5, 8.5, 12.0);
     key.target = root;
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(isSoftwareGl ? 512 : 1024, isSoftwareGl ? 512 : 1024);
     key.shadow.camera.left = -7.5;
     key.shadow.camera.right = 7.5;
     key.shadow.camera.top = 7.5;
@@ -287,17 +425,22 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     key.shadow.radius = 2.4;
     S.add(key);
 
-    const rim = new THREE.DirectionalLight(0x9ec9ff, .82);
+    const rim = new THREE.DirectionalLight(0x9ec9ff, .86);
     rim.position.set(7.5, 4.2, -7.5);
     rim.target = root;
     S.add(rim);
 
-    const bounce = new THREE.DirectionalLight(0xffd7b0, .40);
+    const backFill = new THREE.DirectionalLight(0xffe9d2, .48);
+    backFill.position.set(-4.8, 3.4, -10.5);
+    backFill.target = root;
+    S.add(backFill);
+
+    const bounce = new THREE.DirectionalLight(0xffd7b0, .42);
     bounce.position.set(4.5, -6.0, 7.5);
     bounce.target = root;
     S.add(bounce);
 
-    const sheenLight = new THREE.PointLight(0xfff7ea, .55, 18, 1.5);
+    const sheenLight = new THREE.PointLight(0xfff7ea, .58, 18, 1.5);
     sheenLight.position.set(0, 1.2, 4.5);
     S.add(sheenLight);
 
@@ -333,10 +476,6 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
     const rm = reducedMotionQuery.matches;
     reducedMotionQuery.addEventListener('change', () => {}, { signal: lifecycle.signal });
-    await Promise.race([
-      Promise.all([document.fonts.load('italic 80px "Instrument Serif"'), document.fonts.load('600 24px "Inter Tight"')]),
-      new Promise(r => trackedTimeout(r, 1500))
-    ]).catch(() => 0);
 
     /* ═══════════════════════════════════════════════════════════════════
        TAPE SOUNDS
@@ -416,19 +555,19 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
        STICKER IMAGES
        ═══════════════════════════════════════════════════════════════════ */
     const STICKER_SRC = {
-      moon: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/Firefly_RemoveBackground.png',
-      star: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/Firefly_RemoveBackground.png',
-      eye: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/64ceb6fa-610a-4e6d-992d-21ea0182d3f3_removalai_preview.png',
-      cloud: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/b931e7b0-ec69-467d-b421-973276d87ba1_removalai_preview.png',
-      prism: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/f99906e1-fa7a-4609-8d14-f17ca0ec85c9_removalai_preview.png',
-      heart: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/580f2ba7-87a4-4b84-ad35-87c5bab8f9d6_removalai_preview.png',
-      flower: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/3bb10e44-90fd-41cc-b802-bb5f629ed7d7_removalai_preview.png',
-      guitar: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/7e1ba4d5-21e5-4a5a-9faf-bca08e0ca3cb_removalai_preview.png',
-      palm: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/11264496-2cb2-4310-b1a7-ca6f87471eaf_removalai_preview.png',
-      phone: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/160b3ff1-8c09-4aed-a8e7-738a5c5f716d_removalai_preview.png',
-      gta: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/c52ca584-0055-4657-b1b5-5da19adb2c8a_removalai_preview.png',
-      barcode: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/b931e7b0-ec69-467d-b421-973276d87ba1_removalai_preview.png',
-      circle: 'https://shawnpita.github.io/shawnpita/https://shawnpita.github.io/shawnpita/assets/9f697c7e-88aa-44b6-b0bc-7030fcc3431c_removalai_preview.png',
+      moon: 'https://shawnpita.github.io/shawnpita/assets/Firefly_RemoveBackground.png',
+      star: 'https://shawnpita.github.io/shawnpita/assets/Firefly_RemoveBackground.png',
+      eye: 'https://shawnpita.github.io/shawnpita/assets/64ceb6fa-610a-4e6d-992d-21ea0182d3f3_removalai_preview.png',
+      cloud: 'https://shawnpita.github.io/shawnpita/assets/b931e7b0-ec69-467d-b421-973276d87ba1_removalai_preview.png',
+      prism: 'https://shawnpita.github.io/shawnpita/assets/f99906e1-fa7a-4609-8d14-f17ca0ec85c9_removalai_preview.png',
+      heart: 'https://shawnpita.github.io/shawnpita/assets/580f2ba7-87a4-4b84-ad35-87c5bab8f9d6_removalai_preview.png',
+      flower: 'https://shawnpita.github.io/shawnpita/assets/3bb10e44-90fd-41cc-b802-bb5f629ed7d7_removalai_preview.png',
+      guitar: 'https://shawnpita.github.io/shawnpita/assets/7e1ba4d5-21e5-4a5a-9faf-bca08e0ca3cb_removalai_preview.png',
+      palm: '',
+      phone: 'https://shawnpita.github.io/shawnpita/assets/160b3ff1-8c09-4aed-a8e7-738a5c5f716d_removalai_preview.png',
+      gta: 'https://shawnpita.github.io/shawnpita/assets/c52ca584-0055-4657-b1b5-5da19adb2c8a_removalai_preview.png',
+      barcode: 'https://shawnpita.github.io/shawnpita/assets/b931e7b0-ec69-467d-b421-973276d87ba1_removalai_preview.png',
+      circle: 'https://shawnpita.github.io/shawnpita/assets/9f697c7e-88aa-44b6-b0bc-7030fcc3431c_removalai_preview.png',
     };
     function cleanSticker(img) {
       try {
@@ -440,16 +579,28 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       } catch (e) { return img; }
     }
     const STICKER_IMG = {};
-    await Promise.all(Object.entries(STICKER_SRC).map(([k, src]) => new Promise(resolve => {
+    const onStickersReady = () => {
+      if (lifecycle.signal.aborted || typeof tapes === 'undefined') return;
+      tapes.forEach(T => {
+        T.front?.redrawOverlay?.();
+        T.front?.compose?.(performance.now() / 1000);
+        T.back?.redrawOverlay?.();
+        T.back?.compose?.(performance.now() / 1000);
+      });
+    };
+    Promise.allSettled(Object.entries(STICKER_SRC).filter(([, src]) => !!src).map(([k, src]) => new Promise(resolve => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onload = () => { STICKER_IMG[k] = cleanSticker(img); resolve(); };
-      img.onerror = () => { console.warn('[sticker] could not load:', k); resolve(); };
+      img.onload = () => {
+        if (!lifecycle.signal.aborted) STICKER_IMG[k] = cleanSticker(img);
+        resolve();
+      };
+      img.onerror = () => resolve();
       img.src = src;
-    })));
+    }))).then(onStickersReady);
 
     /* ═══════════════════════════════════════════════════════════════════
-       BACK IMAGES (scoped inside the widget container, never document.body)
+       BACK IMAGES (non-blocking progressive artwork load, scoped inside container)
        ═══════════════════════════════════════════════════════════════════ */
     const BACK_HOST = document.createElement('div');
     BACK_HOST.className = 'ca-archive-gif-host';
@@ -458,22 +609,24 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     container.appendChild(BACK_HOST);
 
     const BACK_IMG = [];
-    await Promise.all(BACK_GIF_SRC.map((src, idx_) => new Promise(res => {
-      if (!src) { BACK_IMG[idx_] = null; return res(); }
+    BACK_GIF_SRC.forEach((src, idx_) => {
+      if (!src) { BACK_IMG[idx_] = null; return; }
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        if (lifecycle.signal.aborted) return;
         BACK_IMG[idx_] = img;
         img.style.cssText = 'position:absolute;top:0;left:0;width:2px;height:2px;opacity:0.01;pointer-events:none;transform:translateZ(0);will-change:transform;';
         BACK_HOST.appendChild(img);
-        res();
+        if (typeof tapes !== 'undefined' && tapes[idx_]?.back) {
+          tapes[idx_].back.compose(performance.now() / 1000);
+        }
       };
       img.onerror = () => {
-        console.warn('[back] failed to load:', src);
-        BACK_IMG[idx_] = null; res();
+        BACK_IMG[idx_] = null;
       };
       img.src = src;
-    })));
+    });
 
     // ---------- label artwork helpers ----------
     const Q = (container.clientWidth || window.innerWidth) > 700 ? 1.5 : 1.25;
@@ -875,265 +1028,284 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       const bc = base.getContext('2d'); bc.scale(Q, Q);
       const oc = overlay.getContext('2d'); oc.scale(Q, Q);
       const cc = comp.getContext('2d');
-      const [ti, ar, , , mn, pl, pa, ink, ac, pub, q] = d, ac2 = d[14] || ac;
       const lx = side ? X(-4.05) : X(-4.38), ly = side ? Y(2.64) : Y(2.94), pW = side ? 5.05 * U : 8.76 * U, pH = side ? 2.16 * U : 3.38 * U;
       const clipLabel = c => { if (side) rr(c, lx, ly, pW, pH, 16); else frontLabelPath(c); c.clip(); };
 
-      bc.fillStyle = pl; bc.fillRect(0, 0, 1024, 656);
-      bc.fillStyle = 'rgba(10,11,14,' + SMOKE + ')'; bc.fillRect(0, 0, 1024, 656);
-      let g = bc.createLinearGradient(0, 0, 0, 656);
-      g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(.55, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.26)');
-      bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
-      g = bc.createRadialGradient(512, 328, 170, 512, 328, 620);
-      g.addColorStop(0, 'rgba(0,0,0,.2)'); g.addColorStop(1, 'rgba(214,222,236,.16)');
-      bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
-      g = bc.createLinearGradient(0, 0, 1024, 656);
-      g.addColorStop(0, hexA(ac, .07)); g.addColorStop(1, hexA(ac2, .07));
-      bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
-      bc.fillStyle = bc.createPattern(WAFFLE, 'repeat'); bc.fillRect(0, 0, 1024, 656);
+      const drawBase = () => {
+        const [, , , , , pl, pa, , ac, , ] = d, ac2 = d[14] || ac;
+        bc.setTransform(1, 0, 0, 1, 0, 0); bc.clearRect(0, 0, W, H); bc.scale(Q, Q);
+        bc.fillStyle = pl; bc.fillRect(0, 0, 1024, 656);
+        bc.fillStyle = 'rgba(10,11,14,' + SMOKE + ')'; bc.fillRect(0, 0, 1024, 656);
+        let g = bc.createLinearGradient(0, 0, 0, 656);
+        g.addColorStop(0, 'rgba(255,255,255,.11)'); g.addColorStop(.55, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.28)');
+        bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
+        g = bc.createRadialGradient(512, 328, 170, 512, 328, 620);
+        g.addColorStop(0, 'rgba(0,0,0,.2)'); g.addColorStop(1, 'rgba(214,222,236,.16)');
+        bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
+        g = bc.createLinearGradient(0, 0, 1024, 656);
+        g.addColorStop(0, hexA(ac, .08)); g.addColorStop(1, hexA(ac2, .08));
+        bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
+        bc.fillStyle = bc.createPattern(WAFFLE, 'repeat'); bc.fillRect(0, 0, 1024, 656);
 
-      drawScratches(bc, i * 211 + side * 13 + 7, { x: 0, y: 0, w: 1024, h: 656 }, 70, { light: .16, dark: .12 });
-      drawEvenScratches(bc, i * 317 + side * 41 + 11, { light: .14, dark: .10 });
+        drawScratches(bc, i * 211 + side * 13 + 7, { x: 0, y: 0, w: 1024, h: 656 }, 70, { light: .16, dark: .12 });
+        drawEvenScratches(bc, i * 317 + side * 41 + 11, { light: .14, dark: .10 });
 
-      bc.fillStyle = 'rgba(214,222,236,.14)'; rr(bc, X(-3.6), Y(3.13), 7.2 * U, .2 * U, 5); bc.fill();
-      [-1, 1].forEach(s => { rr(bc, X(s * 4.03) - 30, Y(3.13), 60, .2 * U, 3); bc.fillStyle = 'rgba(0,0,0,.35)'; bc.fill(); bc.strokeStyle = 'rgba(235,240,250,.3)'; bc.lineWidth = 2; bc.stroke(); });
-      bc.save();
-      bc.font = 'bold 11px "Inter Tight",Arial,sans-serif';
-      bc.textAlign = 'center';
-      bc.fillStyle = 'rgba(0,0,0,.36)';
-      bc.fillText(side ? 'SIDE B · NR · TYPE II' : 'SIDE A · NR · TYPE II', 512, 23);
-      bc.fillStyle = 'rgba(235,240,250,.30)';
-      bc.fillText(side ? 'SIDE B · NR · TYPE II' : 'SIDE A · NR · TYPE II', 512, 22);
-      bc.restore();
-
-      if (side) {
-        bc.save(); bc.translate(X(3.92), Y(-0.98)); bc.rotate(-Math.PI / 2);
-        bc.font = '600 12.5px ' + SF; bc.textAlign = 'center'; bc.textBaseline = 'middle';
-        const l1 = "This music collection is part of", l2 = "Shawn's best at heart jams";
-        bc.fillStyle = 'rgba(0,0,0,.38)'; bc.fillText(l1, -0.7, -8.7); bc.fillText(l2, -0.7, 8.3);
-        bc.fillStyle = 'rgba(255,255,255,.16)'; bc.fillText(l1, 0.7, -7.3); bc.fillText(l2, 0.7, 9.7);
-        bc.fillStyle = 'rgba(255,255,255,.05)'; bc.fillText(l1, 0, -8); bc.fillText(l2, 0, 9);
+        bc.fillStyle = 'rgba(214,222,236,.14)'; rr(bc, X(-3.6), Y(3.13), 7.2 * U, .2 * U, 5); bc.fill();
+        [-1, 1].forEach(s => { rr(bc, X(s * 4.03) - 30, Y(3.13), 60, .2 * U, 3); bc.fillStyle = 'rgba(0,0,0,.35)'; bc.fill(); bc.strokeStyle = 'rgba(235,240,250,.3)'; bc.lineWidth = 2; bc.stroke(); });
+        bc.save();
+        bc.font = 'bold 11px "Inter Tight",Arial,sans-serif';
+        bc.textAlign = 'center';
+        bc.fillStyle = 'rgba(0,0,0,.38)';
+        bc.fillText(side ? 'SIDE B · NR · TYPE II' : 'SIDE A · NR · TYPE II', 512, 23);
+        bc.fillStyle = 'rgba(235,240,250,.32)';
+        bc.fillText(side ? 'SIDE B · NR · TYPE II' : 'SIDE A · NR · TYPE II', 512, 22);
         bc.restore();
-      }
 
-      bc.save();
-      bc.beginPath();
-      bc.moveTo(X(-3.2), Y(-1.75)); bc.lineTo(X(3.2), Y(-1.75));
-      bc.lineTo(X(3.55), Y(-3.02)); bc.lineTo(X(-3.55), Y(-3.02));
-      bc.closePath();
-      bc.clip();
-      bc.fillStyle = 'rgba(0,0,0,.58)'; bc.fillRect(0, 0, 1024, 656);
-      bc.fillStyle = bc.createPattern(meshTile, 'repeat'); bc.fillRect(0, 0, 1024, 656);
-      g = bc.createLinearGradient(0, Y(-1.75), 0, Y(-3.02));
-      g.addColorStop(0, 'rgba(0,0,0,.36)');
-      g.addColorStop(.25, 'rgba(255,255,255,.03)');
-      g.addColorStop(.85, 'rgba(0,0,0,.22)');
-      g.addColorStop(1, 'rgba(0,0,0,.48)');
-      bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
-      [-1, 1].forEach(s => {
-        bc.strokeStyle = 'rgba(0,0,0,.45)'; bc.lineWidth = 4;
-        bc.beginPath(); bc.moveTo(X(s * 3.26), Y(-2.05)); bc.lineTo(X(s * 3.38), Y(-2.72)); bc.stroke();
-        bc.strokeStyle = 'rgba(235,240,250,.14)'; bc.lineWidth = 1.5;
-        bc.beginPath(); bc.moveTo(X(s * 3.24), Y(-2.05)); bc.lineTo(X(s * 3.36), Y(-2.72)); bc.stroke();
-      });
-      bc.restore();
-      bc.beginPath();
-      bc.moveTo(X(-3.2), Y(-1.75)); bc.lineTo(X(3.2), Y(-1.75));
-      bc.lineTo(X(3.55), Y(-3.02)); bc.lineTo(X(-3.55), Y(-3.02));
-      bc.closePath();
-      bc.lineJoin = 'round'; bc.lineWidth = 4; bc.strokeStyle = 'rgba(235,240,250,.22)'; bc.stroke();
+        if (side) {
+          bc.save(); bc.translate(X(3.92), Y(-0.98)); bc.rotate(-Math.PI / 2);
+          bc.font = '600 12.5px ' + SF; bc.textAlign = 'center'; bc.textBaseline = 'middle';
+          const l1 = "This music collection is part of", l2 = "Shawn's best at heart jams";
+          bc.fillStyle = 'rgba(0,0,0,.44)'; bc.fillText(l1, -0.7, -8.7); bc.fillText(l2, -0.7, 8.3);
+          bc.fillStyle = 'rgba(255,255,255,.22)'; bc.fillText(l1, 0.7, -7.3); bc.fillText(l2, 0.7, 9.7);
+          bc.fillStyle = 'rgba(255,255,255,.08)'; bc.fillText(l1, 0, -8); bc.fillText(l2, 0, 9);
+          bc.restore();
+        }
 
-      bc.fillStyle = 'rgba(0,0,0,.7)'; bc.beginPath(); bc.arc(X(0), Y(-2.1), .26 * U, 0, TP); bc.fill();
-      bc.strokeStyle = 'rgba(235,240,250,.22)'; bc.lineWidth = 3; bc.stroke();
-      bc.strokeStyle = 'rgba(0,0,0,.5)'; bc.lineWidth = 8;
-      [-1, 1].forEach(s => { rr(bc, X(s * 1.4) - 18.4, Y(-2.55) - 23.5, 36.8, 47, 9); bc.stroke(); bc.beginPath(); c_arc(bc, X(s * 2.4), Y(-2.78), .2 * U); });
-      [-1, 1].forEach(s => {
-        bc.strokeStyle = 'rgba(0,0,0,.45)'; bc.lineWidth = 5; bc.beginPath(); bc.arc(X(s * 3.95), Y(-2.55), .3 * U, 0, TP); bc.stroke();
-        bc.strokeStyle = 'rgba(235,240,250,.24)'; bc.lineWidth = 2; bc.beginPath(); bc.arc(X(s * 3.95), Y(-2.55), .15 * U, 0, TP); bc.stroke();
-        bc.fillStyle = 'rgba(0,0,0,.5)'; bc.beginPath(); bc.arc(X(s * 3.95), Y(-2.55), 4, 0, TP); bc.fill();
-        bc.strokeStyle = 'rgba(235,240,250,.2)'; bc.lineWidth = 2; bc.beginPath(); bc.moveTo(X(s * 4.72), Y(-1.5)); bc.lineTo(X(s * 4.4), Y(-1.95)); bc.stroke();
-      });
-
-      [[-4.55, 2.72], [4.55, 2.72], [-4.55, -2.72], [4.55, -2.72]].forEach(([x, y], j) => {
-        const a = X(x), b = Y(y), t = (j * 47 + i * 23 + side * 11) * Math.PI / 180;
-        const wellG = bc.createRadialGradient(a, b, 2, a, b, 20);
-        wellG.addColorStop(0, 'rgba(0,0,0,.32)');
-        wellG.addColorStop(.7, 'rgba(0,0,0,.6)');
-        wellG.addColorStop(1, 'rgba(0,0,0,.75)');
-        bc.fillStyle = wellG;
-        bc.beginPath(); bc.arc(a, b, 20, 0, TP); bc.fill();
-        bc.strokeStyle = 'rgba(235,240,250,.36)';
-        bc.lineWidth = 1.8;
-        bc.beginPath(); bc.arc(a, b, 18, 0, TP); bc.stroke();
-        const hg = bc.createRadialGradient(a - 4, b - 5, 1, a, b, 14);
-        hg.addColorStop(0, '#fafaf6');
-        hg.addColorStop(.45, '#b2b2ac');
-        hg.addColorStop(.85, '#6a6a64');
-        hg.addColorStop(1, '#3a3a36');
-        bc.fillStyle = hg;
-        bc.beginPath(); bc.arc(a, b, 14, 0, TP); bc.fill();
-        bc.strokeStyle = '#0a0a0e';
-        bc.lineWidth = 2.6; bc.lineCap = 'round';
+        bc.save();
         bc.beginPath();
-        [0, 1.5708].forEach(o => {
-          bc.moveTo(a - 8.5 * Math.cos(t + o), b - 8.5 * Math.sin(t + o));
-          bc.lineTo(a + 8.5 * Math.cos(t + o), b + 8.5 * Math.sin(t + o));
+        bc.moveTo(X(-3.2), Y(-1.75)); bc.lineTo(X(3.2), Y(-1.75));
+        bc.lineTo(X(3.55), Y(-3.02)); bc.lineTo(X(-3.55), Y(-3.02));
+        bc.closePath();
+        bc.clip();
+        bc.fillStyle = 'rgba(0,0,0,.58)'; bc.fillRect(0, 0, 1024, 656);
+        bc.fillStyle = bc.createPattern(meshTile, 'repeat'); bc.fillRect(0, 0, 1024, 656);
+        g = bc.createLinearGradient(0, Y(-1.75), 0, Y(-3.02));
+        g.addColorStop(0, 'rgba(0,0,0,.38)');
+        g.addColorStop(.25, 'rgba(255,255,255,.04)');
+        g.addColorStop(.85, 'rgba(0,0,0,.22)');
+        g.addColorStop(1, 'rgba(0,0,0,.48)');
+        bc.fillStyle = g; bc.fillRect(0, 0, 1024, 656);
+        [-1, 1].forEach(s => {
+          bc.strokeStyle = 'rgba(0,0,0,.45)'; bc.lineWidth = 4;
+          bc.beginPath(); bc.moveTo(X(s * 3.26), Y(-2.05)); bc.lineTo(X(s * 3.38), Y(-2.72)); bc.stroke();
+          bc.strokeStyle = 'rgba(235,240,250,.15)'; bc.lineWidth = 1.5;
+          bc.beginPath(); bc.moveTo(X(s * 3.24), Y(-2.05)); bc.lineTo(X(s * 3.36), Y(-2.72)); bc.stroke();
         });
-        bc.stroke();
-        bc.strokeStyle = 'rgba(255,255,255,.24)';
-        bc.lineWidth = .7;
+        bc.restore();
         bc.beginPath();
-        [0, 1.5708].forEach(o => {
-          bc.moveTo(a - 8.5 * Math.cos(t + o), b - 8.5 * Math.sin(t + o) - .9);
-          bc.lineTo(a + 8.5 * Math.cos(t + o), b + 8.5 * Math.sin(t + o) - .9);
+        bc.moveTo(X(-3.2), Y(-1.75)); bc.lineTo(X(3.2), Y(-1.75));
+        bc.lineTo(X(3.55), Y(-3.02)); bc.lineTo(X(-3.55), Y(-3.02));
+        bc.closePath();
+        bc.lineJoin = 'round'; bc.lineWidth = 4; bc.strokeStyle = 'rgba(235,240,250,.24)'; bc.stroke();
+
+        bc.fillStyle = 'rgba(0,0,0,.7)'; bc.beginPath(); bc.arc(X(0), Y(-2.1), .26 * U, 0, TP); bc.fill();
+        bc.strokeStyle = 'rgba(235,240,250,.22)'; bc.lineWidth = 3; bc.stroke();
+        bc.strokeStyle = 'rgba(0,0,0,.5)'; bc.lineWidth = 8;
+        [-1, 1].forEach(s => { rr(bc, X(s * 1.4) - 18.4, Y(-2.55) - 23.5, 36.8, 47, 9); bc.stroke(); bc.beginPath(); c_arc(bc, X(s * 2.4), Y(-2.78), .2 * U); });
+        [-1, 1].forEach(s => {
+          bc.strokeStyle = 'rgba(0,0,0,.45)'; bc.lineWidth = 5; bc.beginPath(); bc.arc(X(s * 3.95), Y(-2.55), .3 * U, 0, TP); bc.stroke();
+          bc.strokeStyle = 'rgba(235,240,250,.24)'; bc.lineWidth = 2; bc.beginPath(); bc.arc(X(s * 3.95), Y(-2.55), .15 * U, 0, TP); bc.stroke();
+          bc.fillStyle = 'rgba(0,0,0,.5)'; bc.beginPath(); bc.arc(X(s * 3.95), Y(-2.55), 4, 0, TP); bc.fill();
+          bc.strokeStyle = 'rgba(235,240,250,.2)'; bc.lineWidth = 2; bc.beginPath(); bc.moveTo(X(s * 4.72), Y(-1.5)); bc.lineTo(X(s * 4.4), Y(-1.95)); bc.stroke();
         });
+
+        [[-4.55, 2.72], [4.55, 2.72], [-4.55, -2.72], [4.55, -2.72]].forEach(([x, y], j) => {
+          const a = X(x), b = Y(y), t = (j * 47 + i * 23 + side * 11) * Math.PI / 180;
+          const wellG = bc.createRadialGradient(a, b, 2, a, b, 22);
+          wellG.addColorStop(0, 'rgba(0,0,0,.38)');
+          wellG.addColorStop(.68, 'rgba(0,0,0,.68)');
+          wellG.addColorStop(1, 'rgba(0,0,0,.82)');
+          bc.fillStyle = wellG;
+          bc.beginPath(); bc.arc(a, b, 21, 0, TP); bc.fill();
+          bc.strokeStyle = 'rgba(235,240,250,.38)';
+          bc.lineWidth = 1.8;
+          bc.beginPath(); bc.arc(a, b, 19, 0, TP); bc.stroke();
+          const hg = bc.createRadialGradient(a - 4, b - 5, 1, a, b, 14);
+          hg.addColorStop(0, '#fafaf6');
+          hg.addColorStop(.45, '#b2b2ac');
+          hg.addColorStop(.85, '#6a6a64');
+          hg.addColorStop(1, '#3a3a36');
+          bc.fillStyle = hg;
+          bc.beginPath(); bc.arc(a, b, 14, 0, TP); bc.fill();
+          bc.strokeStyle = '#0a0a0e';
+          bc.lineWidth = 2.6; bc.lineCap = 'round';
+          bc.beginPath();
+          [0, 1.5708].forEach(o => {
+            bc.moveTo(a - 8.5 * Math.cos(t + o), b - 8.5 * Math.sin(t + o));
+            bc.lineTo(a + 8.5 * Math.cos(t + o), b + 8.5 * Math.sin(t + o));
+          });
+          bc.stroke();
+          bc.strokeStyle = 'rgba(255,255,255,.24)';
+          bc.lineWidth = .7;
+          bc.beginPath();
+          [0, 1.5708].forEach(o => {
+            bc.moveTo(a - 8.5 * Math.cos(t + o), b - 8.5 * Math.sin(t + o) - .9);
+            bc.lineTo(a + 8.5 * Math.cos(t + o), b + 8.5 * Math.sin(t + o) - .9);
+          });
+          bc.stroke();
+        });
+
+        if (side) {
+          const padX = lx - 10, padY = ly - 6, padW = pW + 20, padH = pH + 17, padR = 22;
+          bc.save();
+          bc.shadowColor = 'rgba(0,0,0,.72)'; bc.shadowBlur = 18; bc.shadowOffsetY = 6;
+          bc.fillStyle = pl; rr(bc, padX, padY, padW, padH, padR); bc.fill();
+          bc.restore();
+          bc.save();
+          rr(bc, padX, padY, padW, padH, padR); bc.clip();
+          bc.fillStyle = 'rgba(10,11,14,' + SMOKE + ')'; bc.fillRect(padX, padY, padW, padH);
+          const padG = bc.createLinearGradient(0, padY, 0, padY + padH);
+          padG.addColorStop(0, 'rgba(255,255,255,.28)');
+          padG.addColorStop(.16, 'rgba(255,255,255,.07)');
+          padG.addColorStop(.52, 'rgba(0,0,0,.03)');
+          padG.addColorStop(1, 'rgba(0,0,0,.44)');
+          bc.fillStyle = padG; bc.fillRect(padX, padY, padW, padH);
+          rr(bc, padX + 5, padY + 5, padW - 10, padH - 10, padR - 4);
+          bc.strokeStyle = 'rgba(0,0,0,.28)'; bc.lineWidth = 1.2; bc.stroke();
+          bc.restore();
+          rr(bc, padX + 0.7, padY + 0.7, padW - 1.4, padH - 1.4, padR);
+          bc.strokeStyle = 'rgba(255,255,255,.36)'; bc.lineWidth = 1.6; bc.stroke();
+          rr(bc, padX + 2.0, padY + 2.0, padW - 4.0, padH - 4.0, padR - 1);
+          bc.strokeStyle = 'rgba(0,0,0,.64)'; bc.lineWidth = 2.2; bc.stroke();
+        } else {
+          bc.strokeStyle = 'rgba(0,0,0,.35)'; bc.lineWidth = 10; rr(bc, X(-2.9), Y(.1), 5.8 * U, 1.5 * U, .6 * U); bc.stroke();
+        }
+
+        bc.save();
+        if (side) {
+          bc.shadowColor = 'rgba(0,0,0,.62)'; bc.shadowBlur = 14; bc.shadowOffsetY = 4;
+          bc.fillStyle = pa; rr(bc, lx, ly, pW, pH, 16); bc.fill();
+        } else {
+          bc.shadowColor = 'rgba(0,0,0,.46)'; bc.shadowBlur = 16; bc.shadowOffsetY = 5;
+          bc.fillStyle = pa; frontLabelPath(bc); bc.fill();
+        }
+        bc.restore();
+
+        bc.strokeStyle = side ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.30)';
+        bc.lineWidth = 1.6;
+        if (side) rr(bc, lx, ly, pW, pH, 16); else frontLabelPath(bc);
         bc.stroke();
-      });
 
-      if (side) {
-        const padX = lx - 9, padY = ly - 5, padW = pW + 18, padH = pH + 15, padR = 22;
         bc.save();
-        bc.shadowColor = 'rgba(0,0,0,.6)'; bc.shadowBlur = 12; bc.shadowOffsetY = 4;
-        bc.fillStyle = pl; rr(bc, padX, padY, padW, padH, padR); bc.fill();
+        clipLabel(bc);
+        const cornerPts = [[lx, ly], [lx + pW, ly], [lx, ly + pH], [lx + pW, ly + pH]];
+        cornerPts.forEach(([cx, cy]) => {
+          const cg = bc.createRadialGradient(cx, cy, 0, cx, cy, 62);
+          cg.addColorStop(0, side ? 'rgba(0,0,0,.20)' : 'rgba(0,0,0,.14)');
+          cg.addColorStop(1, 'rgba(0,0,0,0)');
+          bc.fillStyle = cg;
+          bc.fillRect(cx - 62, cy - 62, 124, 124);
+        });
+        g = bc.createLinearGradient(0, ly, 0, ly + pH); g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(0,0,0,.12)'); bc.fillStyle = g; bc.fillRect(lx, ly, pW, pH);
         bc.restore();
-        bc.save();
-        rr(bc, padX, padY, padW, padH, padR); bc.clip();
-        bc.fillStyle = 'rgba(10,11,14,' + SMOKE + ')'; bc.fillRect(padX, padY, padW, padH);
-        const padG = bc.createLinearGradient(0, padY, 0, padY + padH);
-        padG.addColorStop(0, 'rgba(255,255,255,.24)');
-        padG.addColorStop(.15, 'rgba(255,255,255,.05)');
-        padG.addColorStop(.5, 'rgba(0,0,0,.02)');
-        padG.addColorStop(1, 'rgba(0,0,0,.38)');
-        bc.fillStyle = padG; bc.fillRect(padX, padY, padW, padH);
-        rr(bc, padX + 5, padY + 5, padW - 10, padH - 10, padR - 4);
-        bc.strokeStyle = 'rgba(0,0,0,.22)'; bc.lineWidth = 1; bc.stroke();
-        bc.restore();
-        rr(bc, padX + 0.7, padY + 0.7, padW - 1.4, padH - 1.4, padR);
-        bc.strokeStyle = 'rgba(255,255,255,.32)'; bc.lineWidth = 1.5; bc.stroke();
-        rr(bc, padX + 1.8, padY + 1.8, padW - 3.6, padH - 3.6, padR - 1);
-        bc.strokeStyle = 'rgba(0,0,0,.55)'; bc.lineWidth = 2; bc.stroke();
-      }
 
-      if (!side) {
-        bc.strokeStyle = 'rgba(0,0,0,.35)'; bc.lineWidth = 10; rr(bc, X(-2.9), Y(.1), 5.8 * U, 1.5 * U, .6 * U); bc.stroke();
-      }
+        if (side) {
+          bc.save();
+          rr(bc, lx, ly, pW, pH, 16); bc.clip();
+          let sG = bc.createLinearGradient(0, ly, 0, ly + 10);
+          sG.addColorStop(0, 'rgba(0,0,0,.52)'); sG.addColorStop(1, 'rgba(0,0,0,0)');
+          bc.fillStyle = sG; bc.fillRect(lx, ly, pW, 10);
+          sG = bc.createLinearGradient(lx, 0, lx + 10, 0);
+          sG.addColorStop(0, 'rgba(0,0,0,.40)'); sG.addColorStop(1, 'rgba(0,0,0,0)');
+          bc.fillStyle = sG; bc.fillRect(lx, ly, 10, pH);
+          sG = bc.createLinearGradient(0, ly + pH - 5, 0, ly + pH);
+          sG.addColorStop(0, 'rgba(255,255,255,0)'); sG.addColorStop(1, 'rgba(255,255,255,.14)');
+          bc.fillStyle = sG; bc.fillRect(lx, ly + pH - 5, pW, 5);
+          sG = bc.createLinearGradient(lx + pW - 5, 0, lx + pW, 0);
+          sG.addColorStop(0, 'rgba(255,255,255,0)'); sG.addColorStop(1, 'rgba(255,255,255,.11)');
+          bc.fillStyle = sG; bc.fillRect(lx + pW - 5, ly, 5, pH);
+          bc.restore();
+          bc.strokeStyle = 'rgba(0,0,0,.46)'; bc.lineWidth = 14; rr(bc, X(-2.9), Y(.1), 5.8 * U, 1.5 * U, .6 * U); bc.stroke();
+        }
+      };
 
-      bc.save();
-      if (side) {
-        bc.shadowColor = 'rgba(0,0,0,.5)'; bc.shadowBlur = 8; bc.shadowOffsetY = 2;
-        bc.fillStyle = pa; rr(bc, lx, ly, pW, pH, 16); bc.fill();
-      } else {
-        bc.shadowColor = 'rgba(0,0,0,.46)'; bc.shadowBlur = 16; bc.shadowOffsetY = 5;
-        bc.fillStyle = pa; frontLabelPath(bc); bc.fill();
-      }
-      bc.restore();
-
-      bc.strokeStyle = 'rgba(0,0,0,.30)';
-      bc.lineWidth = 1.6;
-      if (side) rr(bc, lx, ly, pW, pH, 16); else frontLabelPath(bc);
-      bc.stroke();
-
-      bc.save();
-      clipLabel(bc);
-      const cornerPts = [[lx, ly], [lx + pW, ly], [lx, ly + pH], [lx + pW, ly + pH]];
-      cornerPts.forEach(([cx, cy]) => {
-        const cg = bc.createRadialGradient(cx, cy, 0, cx, cy, 58);
-        cg.addColorStop(0, 'rgba(0,0,0,.14)');
-        cg.addColorStop(1, 'rgba(0,0,0,0)');
-        bc.fillStyle = cg;
-        bc.fillRect(cx - 58, cy - 58, 116, 116);
-      });
-      g = bc.createLinearGradient(0, ly, 0, ly + pH); g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(0,0,0,.1)'); bc.fillStyle = g; bc.fillRect(lx, ly, pW, pH);
-      bc.restore();
-
-      if (side) {
-        bc.save();
-        rr(bc, lx, ly, pW, pH, 16); bc.clip();
-        let sG = bc.createLinearGradient(0, ly, 0, ly + 8);
-        sG.addColorStop(0, 'rgba(0,0,0,.45)'); sG.addColorStop(1, 'rgba(0,0,0,0)');
-        bc.fillStyle = sG; bc.fillRect(lx, ly, pW, 8);
-        sG = bc.createLinearGradient(lx, 0, lx + 8, 0);
-        sG.addColorStop(0, 'rgba(0,0,0,.35)'); sG.addColorStop(1, 'rgba(0,0,0,0)');
-        bc.fillStyle = sG; bc.fillRect(lx, ly, 8, pH);
-        sG = bc.createLinearGradient(0, ly + pH - 4, 0, ly + pH);
-        sG.addColorStop(0, 'rgba(255,255,255,0)'); sG.addColorStop(1, 'rgba(255,255,255,.10)');
-        bc.fillStyle = sG; bc.fillRect(lx, ly + pH - 4, pW, 4);
-        sG = bc.createLinearGradient(lx + pW - 4, 0, lx + pW, 0);
-        sG.addColorStop(0, 'rgba(255,255,255,0)'); sG.addColorStop(1, 'rgba(255,255,255,.08)');
-        bc.fillStyle = sG; bc.fillRect(lx + pW - 4, ly, 4, pH);
-        bc.restore();
-        bc.strokeStyle = 'rgba(0,0,0,.4)'; bc.lineWidth = 14; rr(bc, X(-2.9), Y(.1), 5.8 * U, 1.5 * U, .6 * U); bc.stroke();
-      }
-
-      const grainPat = oc.createPattern(paperTile, 'repeat');
-      oc.save(); clipLabel(oc);
-      oc.fillStyle = grainPat; oc.globalAlpha = .65; oc.fillRect(lx, ly, pW, pH); oc.globalAlpha = 1;
-      oc.restore();
-
-      oc.save(); clipLabel(oc);
-      drawScratches(oc, i * 97 + side * 31 + 3, { x: lx, y: ly, w: pW, h: pH }, 22, { light: .09, dark: .06 });
-      oc.restore();
-
-      const rg = oc.createLinearGradient(lx, 0, lx + pW, 0);
-      rg.addColorStop(0, ac); rg.addColorStop(1, ac2);
-      oc.save(); clipLabel(oc);
-      if (side) {
-        oc.fillStyle = rg; oc.fillRect(lx, ly, pW, 20);
-      } else {
-        frontTopCurvePath(oc);
-        oc.strokeStyle = rg; oc.lineWidth = 36; oc.lineCap = 'round'; oc.lineJoin = 'round'; oc.stroke();
-      }
-      oc.restore();
-
-      oc.save(); clipLabel(oc);
-      oc.fillStyle = ac;
-      if (side) {
-        for (let j = 0; j < 9; j++) { const h = 10 + ((j * 37 + i * 53) % 28); oc.fillRect(lx + pW - 176 + j * 17, ly + pH - 14 - h, 10, h); }
-      } else {
-        for (let j = 0; j < 14; j++) { const h = 14 + ((j * 37 + i * 53) % 42); oc.fillRect(642 + j * 20.5, 302 - h, 12, h); }
-      }
-      oc.restore();
-
-      const bigTxt = side ? '“' + q + '”' : ti;
-      const txL = side ? lx + 20 : 148, txR = side ? lx + pW - 20 : 876, maxW = side ? pW - 44 : 460;
-      let titleFs = side ? 68 : 94;
-      while (titleFs > (side ? 24 : 30)) { oc.font = 'italic ' + titleFs + 'px "Instrument Serif",Georgia,serif'; if (oc.measureText(bigTxt).width <= maxW) break; titleFs -= 4; }
-      const lineW = side ? pW - 212 : 460;
-
-      if (!side) {
+      let labelLayout = { bigTxt: '', txL: 148, txR: 876, titleFs: 68, lineW: 460 };
+      const drawOverlay = () => {
+        const [ti, ar, , , mn, , , ink, ac, , q] = d, ac2 = d[14] || ac;
+        oc.setTransform(1, 0, 0, 1, 0, 0); oc.clearRect(0, 0, W, H); oc.scale(Q, Q);
+        const grainPat = oc.createPattern(paperTile, 'repeat');
         oc.save(); clipLabel(oc);
-        oc.shadowColor = 'rgba(0,0,0,0)'; oc.shadowBlur = 0; oc.fillStyle = ink;
-        oc.font = '600 23px ' + SF; oc.textAlign = 'left'; oc.fillText('FRONT', txL, 114);
-        oc.textAlign = 'right'; oc.fillText('C-' + mn + '  Type II', txR, 114);
-        oc.textAlign = 'left'; oc.font = 'italic ' + titleFs + 'px "Instrument Serif",Georgia,serif'; oc.fillText(bigTxt, txL, 194);
-        oc.font = '600 24px ' + SF; oc.fillText(ar, txL, 238);
-        oc.globalAlpha = .3; oc.fillStyle = ink;
-        oc.fillRect(txL, 264, lineW, 2); oc.fillRect(txL, 288, lineW, 2); oc.globalAlpha = 1;
+        oc.fillStyle = grainPat; oc.globalAlpha = .65; oc.fillRect(lx, ly, pW, pH); oc.globalAlpha = 1;
         oc.restore();
-      }
 
-      drawStickersLayer(oc, d, i, side);
+        oc.save(); clipLabel(oc);
+        drawScratches(oc, i * 97 + side * 31 + 3, { x: lx, y: ly, w: pW, h: pH }, 22, { light: .09, dark: .06 });
+        oc.restore();
 
-      oc.save(); oc.shadowColor = 'rgba(0,0,0,.55)'; oc.shadowBlur = 12; oc.shadowOffsetY = 3; oc.fillStyle = '#08090a'; rr(oc, X(LX) - 152, Y(side ? LY_BACK : LY) - 55, 304, 110, 18); oc.fill(); oc.restore();
+        const rg = oc.createLinearGradient(lx, 0, lx + pW, 0);
+        rg.addColorStop(0, ac); rg.addColorStop(1, ac2);
+        oc.save(); clipLabel(oc);
+        if (side) {
+          oc.fillStyle = rg; oc.fillRect(lx, ly, pW, 20);
+        } else {
+          frontTopCurvePath(oc);
+          oc.strokeStyle = rg; oc.lineWidth = 36; oc.lineCap = 'round'; oc.lineJoin = 'round'; oc.stroke();
+        }
+        oc.restore();
+
+        oc.save(); clipLabel(oc);
+        oc.fillStyle = ac;
+        if (side) {
+          for (let j = 0; j < 9; j++) { const h = 10 + ((j * 37 + i * 53) % 28); oc.fillRect(lx + pW - 176 + j * 17, ly + pH - 14 - h, 10, h); }
+        } else {
+          for (let j = 0; j < 14; j++) { const h = 14 + ((j * 37 + i * 53) % 42); oc.fillRect(642 + j * 20.5, 302 - h, 12, h); }
+        }
+        oc.restore();
+
+        const bigTxt = side ? '“' + q + '”' : ti;
+        const txL = side ? lx + 20 : 148, txR = side ? lx + pW - 20 : 876, maxW = side ? pW - 44 : 460;
+        let titleFs = side ? 68 : 94;
+        while (titleFs > (side ? 24 : 30)) { oc.font = 'italic ' + titleFs + 'px "Instrument Serif",Georgia,serif'; if (oc.measureText(bigTxt).width <= maxW) break; titleFs -= 4; }
+        const lineW = side ? pW - 212 : 460;
+        labelLayout = { bigTxt, txL, txR, titleFs, lineW };
+
+        if (!side) {
+          oc.save(); clipLabel(oc);
+          oc.shadowColor = 'rgba(0,0,0,0)'; oc.shadowBlur = 0; oc.fillStyle = ink;
+          oc.font = '600 23px ' + SF; oc.textAlign = 'left'; oc.fillText('FRONT', txL, 114);
+          oc.textAlign = 'right'; oc.fillText('C-' + mn + '  Type II', txR, 114);
+          oc.textAlign = 'left'; oc.font = 'italic ' + titleFs + 'px "Instrument Serif",Georgia,serif'; oc.fillText(bigTxt, txL, 194);
+          oc.font = '600 24px ' + SF; oc.fillText(ar, txL, 238);
+          oc.globalAlpha = .3; oc.fillStyle = ink;
+          oc.fillRect(txL, 264, lineW, 2); oc.fillRect(txL, 288, lineW, 2); oc.globalAlpha = 1;
+          oc.restore();
+        }
+
+        drawStickersLayer(oc, d, i, side);
+
+        oc.save(); oc.shadowColor = 'rgba(0,0,0,.55)'; oc.shadowBlur = 12; oc.shadowOffsetY = 3; oc.fillStyle = '#08090a'; rr(oc, X(LX) - 152, Y(side ? LY_BACK : LY) - 55, 304, 110, 18); oc.fill(); oc.restore();
+      };
+
+      drawBase();
+      drawOverlay();
 
       const tex = new THREE.CanvasTexture(comp); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = R.capabilities.getMaxAnisotropy();
       const compose = (t = 0) => {
+        const [, , , , mn, , pa, , , pub] = d;
+        const { bigTxt, txL, txR, titleFs, lineW } = labelLayout;
         cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, W, H);
         cc.drawImage(base, 0, 0);
         cc.save(); cc.scale(Q, Q);
         clipLabel(cc);
 
         const gif = (side === 1) ? BACK_IMG[i] : null;
-        cc.globalAlpha = gif ? .32 : .92;
+        cc.globalAlpha = gif ? .34 : .92;
         cc.drawImage(bgObj.c, lx, ly, pW, pH);
         cc.globalAlpha = .18; cc.fillStyle = pa; cc.fillRect(lx, ly, pW, pH);
 
         if (gif) {
-          cc.globalAlpha = .88;
+          cc.globalAlpha = .90;
           cc.globalCompositeOperation = 'multiply';
           cc.drawImage(gif, lx, ly, pW, pH);
           cc.globalCompositeOperation = 'source-over';
-          cc.globalAlpha = .12; cc.fillStyle = pa; cc.fillRect(lx, ly, pW, pH);
+          cc.globalAlpha = .14; cc.fillStyle = pa; cc.fillRect(lx, ly, pW, pH);
+          const scrim = cc.createLinearGradient(lx, ly, lx, ly + pH);
+          scrim.addColorStop(0, 'rgba(12,14,22,.42)');
+          scrim.addColorStop(.55, 'rgba(12,14,22,.28)');
+          scrim.addColorStop(1, 'rgba(12,14,22,.56)');
+          cc.globalAlpha = 1;
+          cc.fillStyle = scrim;
+          cc.fillRect(lx, ly, pW, pH);
         }
         cc.globalAlpha = 1;
         cc.restore();
@@ -1148,26 +1320,26 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
             const u = s / 14;
             const wave = 0.5 + 0.5 * Math.cos((u - ph) * TP * 1.25);
             const gAmt = Math.pow(wave, 0.42);
-            const rC = Math.round(136 + (255 - 136) * gAmt);
-            const gC = Math.round(139 + (255 - 139) * gAmt);
-            const bC = Math.round(146 + (255 - 146) * gAmt);
+            const rC = Math.round(156 + (255 - 156) * gAmt);
+            const gC = Math.round(160 + (255 - 160) * gAmt);
+            const bC = Math.round(168 + (255 - 168) * gAmt);
             wg.addColorStop(u, `rgb(${rC},${gC},${bC})`);
           }
-          cc.shadowColor = 'rgba(255,255,255,' + (0.58 + 0.26 * (0.5 + 0.5 * Math.sin(t * 0.85))) + ')';
-          cc.shadowBlur = 10; cc.shadowOffsetX = 0; cc.shadowOffsetY = 0;
+          cc.shadowColor = 'rgba(0,0,0,.62)';
+          cc.shadowBlur = 7; cc.shadowOffsetX = 0; cc.shadowOffsetY = 1.5;
           cc.fillStyle = wg;
           cc.font = '600 21px ' + SF; cc.textAlign = 'left'; cc.fillText('BACK', txL, ly + 48);
           cc.textAlign = 'right'; cc.fillText('C-' + mn + '  Type II', txR, ly + 48);
           cc.textAlign = 'left'; cc.font = 'italic ' + titleFs + 'px "Instrument Serif",Georgia,serif'; cc.fillText(bigTxt, txL, ly + 116);
           cc.font = '600 21px ' + SF; cc.fillText(pub, txL, ly + 154);
-          cc.shadowBlur = 5; cc.globalAlpha = .72;
+          cc.shadowBlur = 4; cc.globalAlpha = .78;
           cc.fillRect(txL, ly + pH - 36, lineW, 2); cc.fillRect(txL, ly + pH - 18, lineW, 2);
           cc.globalAlpha = 1;
           cc.restore();
         }
         tex.needsUpdate = true;
       };
-      return { tex, compose };
+      return { tex, compose, redrawBase: drawBase, redrawOverlay: drawOverlay };
     }
 
     // ---------- cassette geometry ----------
@@ -1497,17 +1669,17 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
           float majorTick = (1.0 - smoothstep(0.0, 0.05, abs(fract(gx * 4.0) - 0.5))) * longTickBand * inTicks;
           float etched = max(fineTick * 0.18, majorTick * 0.28);
           float edgeDark = smoothstep(0.25, 1.0, abs(vUv.y - 0.5) * 2.0);
-          float tintA = 0.22 + 0.06 * edgeDark;
-          vec3 tintCol = vec3(0.030, 0.036, 0.050);
-          vec3 refl = vec3(0.86, 0.93, 1.0) * (fresnel * 0.44 + skyCurve)
-                    + vec3(1.0, 0.98, 0.94) * (softbox1 * (0.14 + fresnel * 0.42) + softbox2 * 0.06)
+          float tintA = 0.13 + 0.08 * edgeDark;
+          vec3 tintCol = vec3(0.036, 0.044, 0.062);
+          vec3 refl = vec3(0.88, 0.94, 1.0) * (fresnel * 0.48 + skyCurve)
+                    + vec3(1.0, 0.98, 0.94) * (softbox1 * (0.16 + fresnel * 0.45) + softbox2 * 0.07)
                     + vec3(1.0, 0.97, 0.92) * (specKey + sheenKey + specSheen)
-                    + vec3(0.82, 0.92, 1.0) * (rimGlow * 0.24)
+                    + vec3(0.84, 0.93, 1.0) * (rimGlow * 0.30)
                     + vec3(0.92, 0.96, 1.0) * etched;
-          float reflA = fresnel * 0.28 + softbox1 * 0.13 + softbox2 * 0.05 +
-                        specKey * 0.70 + sheenKey * 0.26 + specSheen * 0.42 +
-                        rimGlow * 0.20 + etched * 0.60;
-          float alpha = clamp(tintA + reflA, 0.22, 0.90);
+          float reflA = fresnel * 0.30 + softbox1 * 0.14 + softbox2 * 0.05 +
+                        specKey * 0.72 + sheenKey * 0.26 + specSheen * 0.44 +
+                        rimGlow * 0.24 + etched * 0.62;
+          float alpha = clamp(tintA + reflA, 0.13, 0.88);
           vec3 finalCol = clamp((tintCol * tintA + refl) / max(alpha, 0.001), 0.0, 1.0);
           gl_FragColor = vec4(finalCol, alpha);
         }
@@ -1714,15 +1886,19 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
 
     const makeSolid = m => { m.castShadow = true; m.receiveShadow = true; return m; };
 
+    const cornerScrewGeo = new THREE.CylinderGeometry(0.135, 0.125, 0.065, 18);
+    const cornerScrewSlotG = new THREE.BoxGeometry(0.16, 0.026, 0.02);
+
     const tapes = D.map((d, i) => {
       const g = new THREE.Group(), pl = col(d[5]).lerp(col('#17181c'), SMOKE * .8); g.userData.i = i;
       const bgObj = makeBg(i); paintBg(bgObj, 0, d);
       const front = makeFace(d, i, 0, bgObj); front.compose();
 
-      const bodyMesh = new THREE.Mesh(bodyG, new THREE.MeshPhysicalMaterial({
-        color: pl, roughness: .24, clearcoat: .92, clearcoatRoughness: .08, envMapIntensity: 1.25,
-        normalMap: WN, normalScale: new THREE.Vector2(.6, .6), transparent: true, opacity: .76
-      }));
+      const bodyMat = new THREE.MeshPhysicalMaterial({
+        color: pl, roughness: .21, clearcoat: 1.0, clearcoatRoughness: .07, envMapIntensity: 1.35,
+        normalMap: WN, normalScale: new THREE.Vector2(.6, .6), transparent: true, opacity: .72
+      });
+      const bodyMesh = new THREE.Mesh(bodyG, bodyMat);
       bodyMesh.castShadow = false; bodyMesh.receiveShadow = true; bodyMesh.renderOrder = 4;
       g.add(bodyMesh);
 
@@ -1732,7 +1908,7 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       const b = makeSolid(new THREE.Mesh(labG, backMat)); b.position.z = -.71; b.rotation.y = Math.PI; g.add(b);
       const bTrap = makeSolid(new THREE.Mesh(trapFloorG, backMat)); bTrap.position.z = -.58; bTrap.rotation.y = Math.PI; g.add(bTrap);
 
-      const trapWallMat = new THREE.MeshPhysicalMaterial({ color: pl, roughness: .36, metalness: .08, clearcoat: .7, clearcoatRoughness: .22, envMapIntensity: .9 });
+      const trapWallMat = new THREE.MeshPhysicalMaterial({ color: pl, roughness: .36, metalness: .08, clearcoat: .72, clearcoatRoughness: .2, envMapIntensity: .95 });
       const twF = makeSolid(new THREE.Mesh(trapWallG, trapWallMat)); twF.position.z = .573; g.add(twF);
       const twB = makeSolid(new THREE.Mesh(trapWallG, trapWallMat)); twB.position.z = -.708; g.add(twB);
       [1, -1].forEach(zSide => {
@@ -1770,9 +1946,24 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       const centerSpider = makeSolid(new THREE.Mesh(centerSpiderGeo, gunmetalChassisM)); centerSpider.position.z = -0.15; g.add(centerSpider);
       const centerStrap = makeSolid(new THREE.Mesh(centerFrontStrapGeo, bluedSteelM)); centerStrap.position.z = 0.125; g.add(centerStrap);
 
-      [[-4.55, 2.72], [4.55, 2.72], [-4.55, -2.72], [4.55, -2.72]].forEach(([sx, sy]) => {
+      [[-4.55, 2.72], [4.55, 2.72], [-4.55, -2.72], [4.55, -2.72]].forEach(([sx, sy], sj) => {
         const pillar = makeSolid(new THREE.Mesh(standoffG, darkAnodizedM));
         pillar.rotation.x = Math.PI / 2; pillar.position.set(sx, sy, 0); g.add(pillar);
+        [1, -1].forEach(zSide => {
+          const screwGrp = new THREE.Group();
+          screwGrp.position.set(sx, sy, zSide * 0.675);
+          if (zSide < 0) screwGrp.rotation.y = Math.PI;
+          const head = makeSolid(new THREE.Mesh(cornerScrewGeo, steelM_inner));
+          head.rotation.x = Math.PI / 2;
+          screwGrp.add(head);
+          const sAngle = ((sj * 47 + i * 23 + (zSide < 0 ? 11 : 0)) * Math.PI) / 180;
+          const slot1 = new THREE.Mesh(cornerScrewSlotG, darkAnodizedM);
+          slot1.position.z = 0.03; slot1.rotation.z = sAngle;
+          const slot2 = new THREE.Mesh(cornerScrewSlotG, darkAnodizedM);
+          slot2.position.z = 0.03; slot2.rotation.z = sAngle + Math.PI / 2;
+          screwGrp.add(slot1, slot2);
+          g.add(screwGrp);
+        });
       });
 
       const headGrp = new THREE.Group(); headGrp.position.set(0, -2.62, 0);
@@ -1881,15 +2072,53 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       const whoosh = makeWhoosh(i);
       root.add(whoosh.grp);
 
-      return { g, hubs, sp, b, bTrap, l, u: 0, flip: 0, ft: 0, done: 0, bg: bgObj, front, back: null, lastBg: 0, packAng: 0, mechAng: 0, pendingPlay: false, ribbon, ribbonTex, rollers, gears, crankLinkages, tensionArms, springGrp, glowMat, engage: 0, lastPr: -1, whoosh };
+      return { g, bodyMat, trapWallMat, hubs, sp, b, bTrap, l, u: 0, flip: 0, ft: 0, done: 0, bg: bgObj, front, back: null, lastBg: 0, packAng: 0, mechAng: 0, pendingPlay: false, ribbon, ribbonTex, rollers, gears, crankLinkages, tensionArms, springGrp, glowMat, engage: 0, lastPr: -1, whoosh };
     });
 
     const bake = T => {
-      if (T.done) return; T.done = 1; const i = T.g.userData.i;
+      if (!T || T.done) return; T.done = 1; const i = T.g.userData.i;
       const back = makeFace(D[i], i, 1, T.bg); back.compose(performance.now() / 1000); T.back = back;
       const m = T.b.material; m.map = back.tex; m.color.set(0xffffff); m.needsUpdate = true;
       if (T.bTrap) T.bTrap.material = m;
     };
+
+    const updateTrackPalette = (idx_, hex) => {
+      if (!/^#[0-9a-f]{6}$/i.test(hex || '') || !D[idx_] || !tapes[idx_]) return;
+      const d = D[idx_], T = tapes[idx_];
+      d[5] = blendHex(hex, '#18202b', .62);
+      d[6] = blendHex(hex, '#f3e9d8', .055);
+      d[7] = blendHex(hex, '#202336', .62);
+      d[8] = hex;
+      d[14] = blendHex(hex, '#ffffff', .28);
+      const pl = col(d[5]).lerp(col('#17181c'), SMOKE * .8);
+      T.bodyMat.color.copy(pl);
+      T.trapWallMat.color.copy(pl);
+      if (!T.done) T.b.material.color.copy(pl);
+      paintBg(T.bg, performance.now() / 1000, d);
+      T.front?.redrawBase?.();
+      T.front?.redrawOverlay?.();
+      T.front?.compose?.(performance.now() / 1000);
+      if (T.back) {
+        T.back.redrawBase?.();
+        T.back.redrawOverlay?.();
+        T.back.compose?.(performance.now() / 1000);
+      }
+    };
+
+    if (document.fonts && typeof document.fonts.load === 'function') {
+      Promise.race([
+        Promise.all([document.fonts.load('italic 80px "Instrument Serif"'), document.fonts.load('600 24px "Inter Tight"')]),
+        new Promise(r => trackedTimeout(r, 1800))
+      ]).then(() => {
+        if (lifecycle.signal.aborted) return;
+        tapes.forEach(T => {
+          T.front?.redrawOverlay?.();
+          T.front?.compose?.(performance.now() / 1000);
+          T.back?.redrawOverlay?.();
+          T.back?.compose?.(performance.now() / 1000);
+        });
+      }).catch(() => {});
+    }
 
     const players = queueTracks.map(track => ({
       paused: true, currentTime: 0, duration: Math.max(1,Number(track?.duration)||Number(track?.durationSec)||180)
@@ -1929,43 +2158,36 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     }
 
     let desktopCassetteScale = 1;
-    let desktopCassetteView = false;
 
     function fit() {
       const w = container.clientWidth, h = container.clientHeight;
       if (!w || !h) return;
-      const as = w / h, wide = as > 1.1;
-      const desktopView = window.innerWidth >= 960;
-      desktopCassetteView = desktopView;
-      // Give desktop a wider vertical camera window for the upper overlap,
-      // then bring the camera slightly closer and enlarge the tapes. Mobile
-      // keeps its original 35-degree camera and unscaled cassette geometry.
-      const Dd = desktopView ? 30.5 : (wide ? 32.5 : Math.max(19.5, 12.5 / (.63 * as)));
-      desktopCassetteScale = desktopView ? 1.14 : 1;
+      const framing = computeCassetteFraming(w, h, window.innerWidth);
+      desktopCassetteScale = framing.scale;
       R.setSize(w, h, false);
-      cam.fov = desktopView ? 40 : 35;
-      cam.aspect = as;
-      cam.position.set(0, .8, Dd);
-      cam.lookAt(0, desktopView ? 1.0 : 0, 0);
+      cam.fov = framing.fov;
+      cam.aspect = framing.aspect;
+      cam.position.set(0, .75, framing.distance);
+      cam.lookAt(0, framing.lookAtY, 0);
       cam.updateProjectionMatrix();
-      // The portfolio's information panel is intentionally omitted in Rythm,
-      // so keep the original cassette stack centred in the available player column.
       root.position.set(0, 0, 0);
-      S.fog.near = Dd + 1; S.fog.far = Dd + 10;
+      S.fog.near = framing.distance + 1; S.fog.far = framing.distance + 11;
       key.position.set(root.position.x - 5.5, 8.5, 12.0);
       rim.position.set(root.position.x + 7.5, 4.2, -7.5);
+      backFill.position.set(root.position.x - 4.8, 3.4, -10.5);
       bounce.position.set(root.position.x + 4.5, -6.0, 7.5);
       container.classList.toggle('ca-is-wide', w >= 1100);
       container.classList.toggle('ca-is-compact', w <= 700);
     }
     fit();
     if (typeof ResizeObserver !== 'undefined') {
-      fitObserver = new ResizeObserver(fit);
+      fitObserver = new ResizeObserver(() => fit());
       fitObserver.observe(container);
+      if (container.parentElement) fitObserver.observe(container.parentElement);
     }
     window.addEventListener('resize', fit, { signal: lifecycle.signal });
 
-    let cur = rm ? initialIndex : initialIndex - 2.5, tg = initialIndex, last = 0, lw = 0, dr = null;
+    let cur = rm ? initialIndex : initialIndex - 1.5, tg = initialIndex, last = 0, lw = 0, dr = null;
     const ptr = { x: 0, y: 0, sx: 0, sy: 0 }, rc = new THREE.Raycaster(), m2 = new THREE.Vector2();
     const step = s => { tg = cl(Math.round(tg) + s, 0, n - 1); };
 
@@ -2086,6 +2308,7 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     window.addEventListener('pointercancel', endDrag, { signal: lifecycle.signal });
 
     let cassetteRenderFrame = 0;
+    let lastDrawTime = 0;
 
     function tick(now) {
       if (!container.isConnected) {
@@ -2098,7 +2321,16 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
         return;
       }
 
-      const dt = Math.min(.05, (now - last) / 1000 || .016), t = now / 1000; last = now;
+      if (isSoftwareGl && lastDrawTime && (now - lastDrawTime) < 42) {
+        cassetteRenderFrame = requestAnimationFrame(tick);
+        return;
+      }
+
+      const nowMs = Number.isFinite(now) ? now : performance.now();
+      const rawDt = last ? (nowMs - last) / 1000 : .016;
+      const dt = Number.isFinite(rawDt) && rawDt > 0 ? Math.min(.05, rawDt) : .016;
+      const t = nowMs / 1000; last = nowMs;
+      if (!Number.isFinite(cur)) cur = tg;
       const v = tg - cur; cur += v * (1 - Math.exp(-dt * 5));
       ptr.sx += (ptr.x - ptr.sx) * (1 - Math.exp(-dt * 4)); ptr.sy += (ptr.y - ptr.sy) * (1 - Math.exp(-dt * 4));
 
@@ -2115,7 +2347,7 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
         const ph = d * .88;
         g.position.set(0, -10 * Math.sin(ph) + (rm ? 0 : Math.sin(t * 1.2 + i) * .07 * e), -10 * (1 - Math.cos(ph)) + e * 1.1);
         const cassetteBaseScale = desktopCassetteScale * (.82 + .33 * e);
-        g.scale.set(cassetteBaseScale * (desktopCassetteView ? 1.12 : 1), cassetteBaseScale, cassetteBaseScale);
+        g.scale.setScalar(cassetteBaseScale);
         if (e < .5) T.ft = 0;
         T.flip += (T.ft - T.flip) * (1 - Math.exp(-dt * 5));
         const baseRotX = -ph + ptr.sy * .16 * e + v * .03;
@@ -2198,8 +2430,9 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       });
 
       const ri = cl(Math.round(cur), 0, n - 1);
-      if (ri !== cs) { cs = ri; show(ri); trackedTimeout(() => { if (cs === ri) bake(tapes[ri]); }, 600); }
+      if (ri !== cs) { cs = ri; show(ri); trackedTimeout(() => { if (cs === ri) bake(tapes[ri]); }, 160); }
       R.render(S, cam);
+      lastDrawTime = now;
       if (!container.classList.contains("ca-archive-ready")) {
         container.classList.add("ca-archive-ready");
         const loadingLayer = qEl(".ca-archive-loading");
@@ -2211,7 +2444,7 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
     let cassetteVisible = false;
     const startCassetteRender = () => {
       if (!container.isConnected || !cassetteVisible || document.hidden || cassetteRenderFrame) return;
-      last = performance.now();
+      last = 0;
       cassetteRenderFrame = requestAnimationFrame(tick);
     };
     const stopCassetteRender = () => {
@@ -2219,30 +2452,10 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       cassetteRenderFrame = 0;
     };
 
-    if ("IntersectionObserver" in window) {
-      const desktopCassetteViewport = window.matchMedia("(min-width: 721px)").matches;
-      const renderTarget = canvas || container;
-      const renderMargin = desktopCassetteViewport
-        ? "260px 0px 260px 0px"
-        : "140px 0px 140px 0px";
-      archiveVisibilityObserver = new IntersectionObserver(entries => {
-        cassetteVisible = entries.some(entry => entry.isIntersecting);
-        if (cassetteVisible) startCassetteRender();
-        else stopCassetteRender();
-      }, { threshold: 0.001, rootMargin: renderMargin });
-      // Observe the actual transformed canvas. On desktop it extends beyond
-      // the archive's layout box, so observing only the section can stop
-      // rendering before the final visible part of the upward exit is gone.
-      archiveVisibilityObserver.observe(renderTarget);
-    } else {
-      cassetteVisible = true;
-    }
-
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) stopCassetteRender();
       else startCassetteRender();
     }, { signal: lifecycle.signal });
-    startCassetteRender();
 
     return {
       setCurrentIndex(index) {
@@ -2253,15 +2466,16 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       },
       setVisible(visible) {
         cassetteVisible = !!visible;
-        if (cassetteVisible) startCassetteRender();
+        if (cassetteVisible) { fit(); startCassetteRender(); }
         else stopCassetteRender();
       },
+      fit,
+      updateTrackPalette,
       playSound: playTapeSound,
       destroy() {
         stopCassetteRender();
         lifecycle.abort();
         fitObserver?.disconnect();
-        archiveVisibilityObserver?.disconnect();
         for (const id of activeTimeouts) window.clearTimeout(id);
         activeTimeouts.clear();
         if (typeof to !== 'undefined') clearTimeout(to);

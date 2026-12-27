@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check app.js && node --check theme.js && node --check lyrics.js && node --check rythm-engine.js && node --check providers.js && node --check audio-effects.js && node --check runtime-config.js",
+    "build": "node --check server.js && node --check app.js && node --check cassette-3d.js && node --check media-session.js && node --check theme.js && node --check lyrics.js && node --check rythm-engine.js && node --check providers.js && node --check audio-effects.js && node --check runtime-config.js",
     "lint": "node --test tests/*.test.mjs",
     "test": "node --test tests/*.test.mjs"
   },

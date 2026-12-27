@@ -1,13 +1,19 @@
-const CACHE='rythm-v35-original-portfolio-cassette';
+const CACHE='rythm-v38-cassette-glass-shell';
 const ROOT=new URL('./',self.registration.scope);
-const SHELL=[
- './','./index.html','./style.css','./app.js','./cassette-3d.js','./theme.js','./lyrics.js','./rythm-engine.js','./providers.js','./audio-effects.js',
+const CORE_SHELL=[
+ './','./index.html','./style.css','./app.js','./cassette-3d.js','./media-session.js','./vendor/three.min.js',
+ './theme.js','./lyrics.js','./rythm-engine.js','./providers.js','./audio-effects.js',
  './streaming/matching.js','./streaming/providers.js','./streaming/stream-resolver.js','./streaming/apple-music.js',
- './identity/recording-lookup.js','./runtime-config.js','./manifest.webmanifest','./rythm-icon-192.png','./rythm-icon.png','./rythm-icon-maskable.png','./apple-touch-icon.png'
+ './identity/recording-lookup.js','./runtime-config.js','./manifest.webmanifest'
+];
+const OPTIONAL_SHELL=[
+ './rythm-icon-192.png','./rythm-icon.png','./rythm-icon-maskable.png','./apple-touch-icon.png',
+ './images/app-icon.png','./images/dark-bg.jpg','./images/light-bg.jpg','./images/playlist-cd-case.jpeg'
 ];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
- await cache.addAll(SHELL.map(path=>new Request(new URL(path,ROOT),{cache:'reload'})));
+ await cache.addAll(CORE_SHELL.map(path=>new Request(new URL(path,ROOT),{cache:'reload'})));
+ await Promise.allSettled(OPTIONAL_SHELL.map(path=>cache.add(new Request(new URL(path,ROOT),{cache:'reload'}))));
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const keys=await caches.keys();
@@ -40,14 +46,17 @@ self.addEventListener('fetch',event=>{
   return;
  }
  if(request.method!=='GET'||url.origin!==self.location.origin||!url.pathname.startsWith(ROOT.pathname))return;
- // Keep media seeking on the source's native 206 Range response path.
- if(request.headers.has('Range'))return;
+ // Keep media seeking, proxy streams, and API calls off the app-shell cache.
+ if(request.headers.has('Range')||url.pathname.startsWith('/api/')||url.pathname.startsWith('/proxy/')||url.pathname.startsWith('/share/'))return;
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE);
   if(request.mode==='navigate'){
    try{
-    const response=await fetch(request);
-    if(response.ok)await cache.put(new URL('./',ROOT),response.clone());
+    const response=await fetch(request,{cache:'no-store'});
+    if(response.ok){
+     await cache.put(new URL('./',ROOT),response.clone());
+     await cache.put(new URL('./index.html',ROOT),response.clone());
+    }
     return response;
    }catch{
     return (await cache.match(new URL('./index.html',ROOT)))||(await cache.match(new URL('./',ROOT)))||Response.error();
@@ -56,7 +65,8 @@ self.addEventListener('fetch',event=>{
   const cached=await cache.match(request,{ignoreSearch:true});
   if(cached)return cached;
   const response=await fetch(request);
-  if(response.ok&&response.type==='basic')await cache.put(request,response.clone());
+  const ct=response.headers.get('content-type')||'';
+  if(response.ok&&response.type==='basic'&&!/^(audio|video)\//i.test(ct))await cache.put(request,response.clone());
   return response;
  })());
 });
