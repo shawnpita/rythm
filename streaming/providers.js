@@ -25,6 +25,15 @@ function candidateFromTrack(track, providerId, providerPriority) {
   };
 }
 
+async function getJSON(url, timeout = 18000) {
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(timeout)
+  });
+  if (!response.ok) throw new Error('Request failed (' + response.status + ')');
+  return response.json();
+}
+
 async function youtubeMusicSearch(query) {
   const proxyValue = String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim();
   const proxy = proxyValue.endsWith('/') ? proxyValue.slice(0, -1) : proxyValue;
