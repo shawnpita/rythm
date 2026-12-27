@@ -126,7 +126,8 @@ export class StreamResolver {
     let previews = [];
     if (this.previewProvider) {
       try {
-        const results = await this.previewProvider.search(providerQuery, canonical);
+        // Search previews using the original user query, not a potentially ambiguous catalogue match.
+        const results = await this.previewProvider.search(rawQuery, canonical);
         previews = (results || []).map(candidate => {
           const sourceTrack = candidate.track || {};
           const matchCandidate = {
