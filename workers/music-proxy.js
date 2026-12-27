@@ -224,42 +224,102 @@ async function createAppleMusicDeveloperToken(env, origin) {
   return result;
 }
 
-let soundCloudTokenCache = { token: '', expiresAt: 0 };
+let soundCloudTokenCache = { token: '', refreshToken: '', expiresAt: 0 };
+let soundCloudTokenPromise = null;
+const soundCloudTokenCacheKey = new Request('https://rythm-auth-cache.invalid/soundcloud/client-credentials');
 
 function soundCloudIsApproved(env) {
   return env.SOUNDCLOUD_MULTI_CATALOGUE_APPROVED === 'true' &&
     Boolean(String(env.SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE || '').trim());
 }
 
+async function readSoundCloudTokenCache() {
+  if (soundCloudTokenCache.token && soundCloudTokenCache.refreshToken) return soundCloudTokenCache;
+  try {
+    const response = await caches.default.match(soundCloudTokenCacheKey);
+    if (response) {
+      const stored = await response.json();
+      if (stored?.token && stored?.refreshToken) {
+        soundCloudTokenCache = stored;
+        return stored;
+      }
+    }
+  } catch { /* Cache API may be unavailable on some local runtimes; use the isolate cache. */ }
+  return soundCloudTokenCache;
+}
+
+async function writeSoundCloudTokenCache(value) {
+  soundCloudTokenCache = value;
+  try {
+    await caches.default.put(soundCloudTokenCacheKey, new Response(JSON.stringify(value), {
+      headers: {
+        'Content-Type': 'application/json',
+        // Keep the single-use refresh token available across Worker isolate restarts.
+        'Cache-Control': 'public, max-age=43200'
+      }
+    }));
+  } catch { /* The in-isolate cache remains a fallback. */ }
+}
+
 async function getSoundCloudAccessToken(env) {
-  const now = Date.now();
-  if (soundCloudTokenCache.token && soundCloudTokenCache.expiresAt > now + 60_000) {
-    return soundCloudTokenCache.token;
-  }
-  const clientId = String(env.SOUNDCLOUD_CLIENT_ID || '').trim();
-  const clientSecret = String(env.SOUNDCLOUD_CLIENT_SECRET || '').trim();
-  if (!clientId || !clientSecret) throw new Error('SoundCloud API credentials are not configured.');
-  const basic = btoa(clientId + ':' + clientSecret);
-  const response = await fetch('https://secure.soundcloud.com/oauth/token', {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: 'Basic ' + basic
-    },
-    body: new URLSearchParams({ grant_type: 'client_credentials' }),
-    signal: AbortSignal.timeout(5000)
+  if (soundCloudTokenPromise) return soundCloudTokenPromise;
+  soundCloudTokenPromise = (async () => {
+    const now = Date.now();
+    const cached = await readSoundCloudTokenCache();
+    if (cached.token && cached.expiresAt > now + 60_000) return cached.token;
+
+    const clientId = String(env.SOUNDCLOUD_CLIENT_ID || '').trim();
+    const clientSecret = String(env.SOUNDCLOUD_CLIENT_SECRET || '').trim();
+    if (!clientId || !clientSecret) throw new Error('SoundCloud API credentials are not configured.');
+
+    let response = null;
+    let body = {};
+    if (cached.refreshToken) {
+      response = await fetch('https://secure.soundcloud.com/oauth/token', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          client_id: clientId,
+          client_secret: clientSecret,
+          refresh_token: cached.refreshToken
+        }),
+        signal: AbortSignal.timeout(5000)
+      });
+      body = await response.json().catch(() => ({}));
+    }
+
+    // First-time registration or a stale/revoked refresh token falls back to a new app token.
+    if (!response?.ok || !body.access_token) {
+      const basic = btoa(clientId + ':' + clientSecret);
+      response = await fetch('https://secure.soundcloud.com/oauth/token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: 'Basic ' + basic
+        },
+        body: new URLSearchParams({ grant_type: 'client_credentials' }),
+        signal: AbortSignal.timeout(5000)
+      });
+      body = await response.json().catch(() => ({}));
+    }
+    if (!response?.ok || !body.access_token) {
+      throw new Error('SoundCloud application authentication failed (' + (response?.status || 'unknown') + ').');
+    }
+
+    const expiresIn = Math.max(300, Number(body.expires_in) || 3600);
+    const token = {
+      token: String(body.access_token),
+      refreshToken: String(body.refresh_token || cached.refreshToken || ''),
+      expiresAt: now + Math.max(60, expiresIn - 90) * 1000
+    };
+    await writeSoundCloudTokenCache(token);
+    return token.token;
+  })().finally(() => {
+    soundCloudTokenPromise = null;
   });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok || !body.access_token) {
-    throw new Error('SoundCloud application authentication failed (' + response.status + ').');
-  }
-  const expiresIn = Math.max(300, Number(body.expires_in) || 3600);
-  soundCloudTokenCache = {
-    token: String(body.access_token),
-    expiresAt: now + Math.min(expiresIn - 60, 50 * 60) * 1000
-  };
-  return soundCloudTokenCache.token;
+  return soundCloudTokenPromise;
 }
 
 async function soundCloudHlsForTrack(track, token) {
