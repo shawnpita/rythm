@@ -80,6 +80,22 @@ ListenBrainz recent listening history and MusicBrainz recording metadata provide
 - Explicit 30-second previews are accepted only in the preview fallback stage.
 - Stream errors advance to the next verified candidate. Media Session exposes play/pause, previous/next and seek actions where the browser/OS supports them.
 
+### Apple MusicKit and SoundCloud access
+
+Rythm integrates Apple Music with MusicKit on the Web. The catalogue is searchable from the browser; full playback requires the visitor to authorize Rythm in that browser and have an eligible Apple Music subscription. No Apple device is needed to run the website player. The app owner must enroll in the Apple Developer Program and create a MusicKit private key using Apple's web developer portal. The Worker signs short-lived ES256 developer tokens and never exposes the private key to the browser.
+
+Configure these as **Cloudflare Worker secrets**, not GitHub files or client-side variables:
+
+- `APPLE_MUSICKIT_KEY_ID` — the MusicKit key ID.
+- `APPLE_MUSICKIT_TEAM_ID` — the Apple Developer Team ID.
+- `APPLE_MUSICKIT_PRIVATE_KEY_P8` — the complete PEM contents of the downloaded `.p8` private key.
+
+Apple's current country availability list includes Apple Music in Uganda. Rythm defaults to the `ug` storefront; catalogue search and full playback still depend on catalogue and subscription availability.
+
+The SoundCloud connector uses SoundCloud's documented AAC HLS transcodes and a custom Rythm player. It is deliberately locked until SoundCloud gives written permission for Rythm's specific multi-catalogue on-demand use. API credentials by themselves do not grant that permission. After approval and app registration, configure the Worker secrets `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_MULTI_CATALOGUE_APPROVED=true`, and `SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE` using the written approval reference. The Worker refuses to return streams until both the approval flag and license reference are present.
+
+SoundCloud entries are session-only: Rythm does not save them to persistent likes, playlists, history, downloads or offline cache. The search result and Now Playing screen show the uploader, SoundCloud logo and original track link.
+
 ### One native player
 
 Search results are playable only when Rythm receives a direct HTTP(S) audio URL from a connected catalogue. Those streams use the same HTML audio element, queue, seek bar, volume, mute, Media Session and equalizer path. Provider iframes and video players are not inserted into Now Playing. A SoundCloud track URL can be pasted to help identify its title and artist, but it is not played as an embedded fallback. YouTube, TikTok, Spotify and Bandcamp links are not treated as audio streams.
