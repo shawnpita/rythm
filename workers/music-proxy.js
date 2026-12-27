@@ -630,15 +630,16 @@ export default {
           return {
             id: String(track.urn || track.id),
             title: String(track.title || ''),
-            artist: String(track.user?.username || track.publisher_metadata?.artist || 'SoundCloud uploader'),
-            artistName: String(track.user?.username || ''),
+            artist: String(track.metadata_artist || track.publisher_metadata?.artist || track.user?.username || 'SoundCloud uploader'),
+            artistName: String(track.metadata_artist || track.publisher_metadata?.artist || ''),
+            uploader: String(track.user?.username || 'SoundCloud creator'),
             album: '',
             durationMs: Number(track.duration) || 0,
             artwork: String(track.artwork_url || track.user?.avatar_url || '').replace('-large', '-t500x500'),
             permalink: String(track.permalink_url || ''),
             streamUrl,
             isHls: true,
-            attribution: 'SoundCloud · uploaded by ' + String(track.user?.username || 'SoundCloud creator')
+            attribution: 'Creator: ' + String(track.user?.username || 'SoundCloud uploader') + ' · Source: SoundCloud'
           };
         }));
         return json({ results: results.filter(Boolean) }, 200, cors, { 'Cache-Control': 'no-store' });
