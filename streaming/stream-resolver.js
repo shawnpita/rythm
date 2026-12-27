@@ -232,6 +232,23 @@ export class StreamResolver {
 
       for (const candidate of results) {
         const matchCandidate = candidateForMatching(candidate);
+        const playable = !!(candidate.streamUrl || candidate.track?.url ||
+          candidate.youtubeVideoId || candidate.track?.youtubeVideoId ||
+          candidate.embedUrl || candidate.track?.embedUrl);
+        const related = scoreRelatedVersion(canonical, matchCandidate);
+
+        // A labelled edit, remix, cover or live take stays in the alternate
+        // bucket even when its runtime happens to match the studio recording.
+        if (related.accepted && playable) {
+          candidate.versionType = related.version.label;
+          candidate.versionCode = related.version.code;
+          candidate.match = related;
+          candidate.providerPriority = provider.priority;
+          relatedCandidates.push(candidate);
+          relatedCount++;
+          continue;
+        }
+
         const match = scoreCandidate(canonical, matchCandidate, matchCandidate.youtubeVideoId
           ? { durationToleranceMs: 12_000 }
           : {});
@@ -241,20 +258,6 @@ export class StreamResolver {
           candidate.providerPriority = provider.priority;
           exactCandidates.push(candidate);
           acceptedCount++;
-          continue;
-        }
-
-        const related = scoreRelatedVersion(canonical, matchCandidate);
-        const playable = !!(candidate.streamUrl || candidate.track?.url ||
-          candidate.youtubeVideoId || candidate.track?.youtubeVideoId ||
-          candidate.embedUrl || candidate.track?.embedUrl);
-        if (related.accepted && playable) {
-          candidate.versionType = related.version.label;
-          candidate.versionCode = related.version.code;
-          candidate.match = { ...related, originalMatch: match };
-          candidate.providerPriority = provider.priority;
-          relatedCandidates.push(candidate);
-          relatedCount++;
         } else {
           this.onReject({
             providerId: provider.id,
