@@ -391,9 +391,7 @@ function render(){
    const previewMarkup=remainingPreviews.length
     ? '<section class="preview-results"><h2>Short previews</h2><p class="note">These are short previews, not complete songs.</p>'+rows(remainingPreviews)+'</section>'
     : '';
-   const searchTerms=encodeURIComponent([result.canonical?.title||query,result.canonical?.artist||''].filter(Boolean).join(' '));
-   const discoveryMarkup='<section class="version-discovery"><h2>Search more versions</h2><p class="note">Find public uploads on other platforms, then paste the post or track link above to use its official player.</p><p><a href="https://www.tiktok.com/search?q='+searchTerms+'" target="_blank" rel="noopener noreferrer">TikTok edits ↗</a> · <a href="https://soundcloud.com/search/sounds?q='+searchTerms+'" target="_blank" rel="noopener noreferrer">SoundCloud uploads ↗</a></p></section>';
-   $('#res').innerHTML=fullMarkup+versionMarkup+soundcloudMarkup+accountMarkup+previewMarkup+discoveryMarkup;
+   $('#res').innerHTML=fullMarkup+versionMarkup+soundcloudMarkup+accountMarkup+previewMarkup;
    paint();
   };
  }
