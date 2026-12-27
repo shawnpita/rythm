@@ -26,7 +26,8 @@ function candidateFromTrack(track, providerId, providerPriority) {
 }
 
 async function youtubeMusicSearch(query) {
-  const proxy = String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim().replace(/\\/$/, '');
+  const proxyValue = String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim();
+  const proxy = proxyValue.endsWith('/') ? proxyValue.slice(0, -1) : proxyValue;
   if (!proxy) return [];
   const params = new URLSearchParams({ q: query, limit: '18' });
   const data = await getJSON(proxy + '/youtube-music/search?' + params, 18000);
