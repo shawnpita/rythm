@@ -1,4 +1,4 @@
-const CACHE='rythm-v14-shared-provider-config';
+const CACHE='rythm-v15-shared-worker-config';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
