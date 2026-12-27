@@ -19,8 +19,8 @@ const clamp=(value,min,max,fallback=0)=>{
 };
 function normalizeSavedState(raw){
  const saved=raw&&typeof raw==='object'?raw:{};
- const preset=PRESETS[saved.preset]?saved.preset:'Flat';
- const base=PRESETS[preset];
+ const preset=saved.preset==='Custom'?'Custom':PRESETS[saved.preset]?saved.preset:'Flat';
+ const base=PRESETS[preset]||PRESETS.Flat;
  const bands=Array.isArray(saved.bands)&&saved.bands.length===9
   ? saved.bands.map((value,i)=>clamp(value,-12,12,base.bands[i]))
   : [...base.bands];
