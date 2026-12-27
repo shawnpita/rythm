@@ -45,3 +45,37 @@ On supported installed Android Chromium PWAs, Rythm is registered as a share tar
 The player includes a Web Audio equalizer with Jazz, Classical, Pop, Trap, R&B, Rock and Acoustic presets, individual EQ bands, bass, treble, stereo width and balance. Browsers may restrict processing of cross-origin streams; imported local files are the most reliable source for effects.
 
 Search includes Audius, Jamendo, Internet Archive, Apple Music previews and MusicBrainz metadata. Metadata results are not full playable recordings. MP3Juice-style scraping and YouTube audio extraction are not used; those methods can enable unauthorised copies. Non-downloadable sources remain playable only where their provider permits playback, and only provider-authorised tracks expose download controls.
+
+
+## Full-track resolver and music availability
+
+Search is routed through the `StreamResolver` in `streaming/stream-resolver.js`. Providers return stream candidates rather than navigation links. Rythm checks title, artist, ISRC when available and duration before exposing a result as **Full**. A candidate that fails matching is rejected and logged with a reason. The resolver keeps alternate verified stream URLs so playback can try another provider if the first URL fails.
+
+### Provider order and limits
+
+1. **Audius** — public read/search and artist-approved streams. Host discovery is attempted first; a standard public API host is retained as fallback.
+2. **Jamendo** — Creative Commons tracks. The optional Client ID is entered in Providers and stored locally. Jamendo's API is free for non-commercial use under its current terms; commercial use is not included.
+3. **Internet Archive** — only files with an allowed item-level public-domain / CC BY / CC BY-SA licence and a valid runtime are candidates. File byte size is never treated as duration.
+4. **Openverse** — anonymous audio search is used for music-category CC BY, CC BY-SA, CC0 and public-domain results. Anonymous API access is rate-limited.
+5. **Wikimedia Commons** — freely licensed audio files with an explicit licence and parsed duration.
+6. **iTunes** — preview-only fallback. A preview is labelled **Preview** and is never represented as a complete song.
+
+ListenBrainz recent listening history and MusicBrainz recording metadata provide identity/discovery only. Neither service supplies audio streams. ListenBrainz's current metadata lookup endpoint requires a user token; Rythm does not require one for its public recent-listens feature. MusicBrainz requests are throttled to no more than one request per second per browser session and cached for seven days. For a descriptive MusicBrainz User-Agent, deploy `workers/music-proxy.js` on a free Cloudflare Workers plan and enter its URL in Providers. Browser JavaScript cannot reliably override the browser's User-Agent header.
+
+### Matching and playback
+
+- Normalize accents, punctuation, remaster suffixes and featured-artist markers.
+- Require a strong artist and title match, unless an exact ISRC match is available.
+- Require a full-track candidate to be at least 30 seconds.
+- When both durations exist, require a difference of no more than 3 seconds.
+- When a source does not report duration, require near-exact title and artist identity.
+- Explicit 30-second previews are accepted only in the preview fallback stage.
+- Stream errors advance to the next verified candidate. Media Session exposes play/pause, previous/next and seek actions where the browser/OS supports them.
+
+### Attribution, licensing and exclusions
+
+Rythm only plays direct media URLs returned by listed catalogues. Provider/creator attribution and licence URLs are retained with each result. Download controls appear only when a provider exposes a specific download permission. Full-length access to every mainstream commercial recording cannot be provided through free public APIs: labels and services control those rights. Spotify/YouTube/SoundCloud search links are not audio streams. FMA's public developer notice disallows hotlinking and unapproved search scraping, so it is not used as a streaming provider. No MP3Juice-style scraping, unofficial downloader or DRM bypass is used.
+
+### Configuration
+
+GitHub Pages does not load `.env` files at runtime. `.env.example` documents the optional provider/proxy settings; Jamendo remains configurable through the in-app Providers page, and the MusicBrainz Worker URL is stored locally. Core Audius, Openverse, Wikimedia and eligible Archive discovery does not require a paid API key.

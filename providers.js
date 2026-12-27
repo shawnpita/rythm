@@ -1,5 +1,16 @@
-const AUDIUS_API = 'https://api.audius.co/v1';
-const AUDIUS_APP = 'app_name=Rythm';
+const AUDIUS_ROOT = 'https://api.audius.co';
+const AUDIUS_APP = 'app_name=' + encodeURIComponent(window.RYTHM_CONFIG?.AUDIUS_APP_NAME || 'Rythm');
+let audiusHostPromise;
+async function audiusHosts() {
+  if (!audiusHostPromise) audiusHostPromise = (async () => {
+    try {
+      const directory = await getJSON(AUDIUS_ROOT);
+      const discovered = (directory.data || []).map(item => typeof item === 'string' ? item : item.endpoint || item.api || item.url).filter(Boolean).map(host => String(host).replace(/\\/$/, '').replace(/\\/v1$/, ''));
+      return [...new Set([...discovered, AUDIUS_ROOT])];
+    } catch { return [AUDIUS_ROOT]; }
+  })();
+  return audiusHostPromise;
+}
 const JAMENDO_API = 'https://api.jamendo.com/v3.0';
 const JAMENDO_KEY = 'rythm.jamendoClientId';
 const IA_SEARCH = 'https://archive.org/advancedsearch.php';
@@ -19,19 +30,31 @@ function audiusTrack(track) {
     artist: track.user?.name || 'Unknown artist',
     art: track.artwork?.['480x480'] || track.artwork?.['150x150'] || '',
     duration: Number(track.duration) || 0,
+    durationMs: Number(track.duration) ? Math.round(Number(track.duration) * 1000) : null,
+    isrc: String(track.isrc || track.isrc_code || track.metadata?.isrc || '').toUpperCase(),
+    quality: Number(track.bit_rate || track.bitrate) || 0,
+    attribution: 'Audius · artist-uploaded stream',
     license: track.license || '',
     page: track.permalink ? `https://audius.co${track.permalink}` : '',
-    url: `${AUDIUS_API}/tracks/${encodeURIComponent(track.id)}/stream?${AUDIUS_APP}`,
+    url: '',
     download: track.is_downloadable && !track.is_download_gated && track.access?.download !== false
-      ? `${AUDIUS_API}/tracks/${encodeURIComponent(track.id)}/download?${AUDIUS_APP}` : ''
+      ? `https://api.audius.co/v1/tracks/${encodeURIComponent(track.id)}/download?${AUDIUS_APP}` : '',
+    audiusTrackId: String(track.id)
   };
 }
 
 async function audiusTracks(path) {
-  const response = await getJSON(`${AUDIUS_API}${path}${path.includes('?') ? '&' : '?'}${AUDIUS_APP}`);
-  return (response.data || [])
-    .filter(track => !track.is_stream_gated && track.is_streamable !== false)
-    .map(audiusTrack);
+  const hosts = await audiusHosts();
+  let lastError;
+  for (const host of hosts) {
+    try {
+      const response = await getJSON(`${host}/v1${path}${path.includes('?') ? '&' : '?'}${AUDIUS_APP}`);
+      return (response.data || [])
+        .filter(track => !track.is_stream_gated && track.is_streamable !== false)
+        .map(track => ({ ...audiusTrack(track), url: `${host}/v1/tracks/${encodeURIComponent(track.id)}/stream?${AUDIUS_APP}` }));
+    } catch (error) { lastError = error; }
+  }
+  throw lastError || new Error('Audius discovery hosts are unavailable');
 }
 
 export const audius = {
@@ -98,6 +121,17 @@ function archiveAudioFile(files = []) {
   return candidates[0] || null;
 }
 
+
+function parseArchiveDuration(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const text = String(value || '').trim();
+  if (!text) return 0;
+  if (/^\\d+(?:\\.\\d+)?$/.test(text)) return Number(text);
+  const parts = text.split(':').map(Number);
+  if (!parts.length || parts.some(part => !Number.isFinite(part))) return 0;
+  return parts.reduce((total, part) => total * 60 + part, 0);
+}
+
 async function archiveSearch(query = '', limit = 8) {
   const clauses = [
     'mediatype:audio',
@@ -124,6 +158,9 @@ async function archiveSearch(query = '', limit = 8) {
     const identifier = docs[i].identifier;
     const title = info.title || docs[i].title || 'Archive recording';
     const creator = info.creator || docs[i].creator || 'Internet Archive contributor';
+    const duration = parseArchiveDuration(info.runtime || info.duration || file.runtime || file.duration);
+    // Do not confuse Archive's file.length (bytes) with playback duration.
+    if (!duration || duration < 30) continue;
     const fileUrl = `https://archive.org/download/${encodeURIComponent(identifier)}/${encodeURIComponent(file.name)}`;
     tracks.push({
       id: `archive:${identifier}:${file.name}`,
@@ -131,7 +168,10 @@ async function archiveSearch(query = '', limit = 8) {
       title: String(title),
       artist: Array.isArray(creator) ? creator.join(', ') : String(creator),
       art: '',
-      duration: Number(file.length) || Number(info.runtime) || 0,
+      duration,
+      durationMs: Math.round(duration * 1000),
+      quality: 0,
+      attribution: `Internet Archive · ${Array.isArray(creator) ? creator.join(', ') : String(creator)}`,
       license,
       page: `https://archive.org/details/${encodeURIComponent(identifier)}`,
       url: fileUrl,
@@ -169,7 +209,7 @@ export async function stations({ name = '', country = '', tag = '' } = {}) {
 export async function appleSearch(query){
  const u='https://itunes.apple.com/search?'+new URLSearchParams({term:query,entity:'song',limit:'20',country:'US'});
  const d=await getJSON(u);
- return (d.results||[]).map(t=>({id:'apple:'+t.trackId,source:t.previewUrl?'apple-preview':'metadata',title:t.trackName||'Unknown title',artist:t.artistName||'Unknown artist',album:t.collectionName||'',art:(t.artworkUrl100||'').replace('100x100','600x600'),duration:t.trackTimeMillis?Math.round(t.trackTimeMillis/1000):0,url:t.previewUrl||'',download:'',page:t.trackViewUrl||'',preview:!!t.previewUrl}));
+ return (d.results||[]).map(t=>({id:'apple:'+t.trackId,source:t.previewUrl?'apple-preview':'metadata',title:t.trackName||'Unknown title',artist:t.artistName||'Unknown artist',album:t.collectionName||'',art:(t.artworkUrl100||'').replace('100x100','600x600'),duration:t.trackTimeMillis?Math.round(t.trackTimeMillis/1000):0,durationMs:Number(t.trackTimeMillis)||null,url:t.previewUrl||'',download:'',page:t.trackViewUrl||'',preview:!!t.previewUrl,isPreview:!!t.previewUrl,attribution:'Apple Music 30-second preview'}));
 }
 export async function musicBrainzSearch(query){
  const d=await getJSON('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:'15'}));
@@ -193,3 +233,100 @@ export async function listenBrainzRecent(username, limit = 12) {
       recordingMbid:meta.mbid_mapping?.recording_mbid||''};
   }).filter(Boolean);
 }
+
+
+// Openverse indexes openly licensed audio. Anonymous access is supported with rate limits.
+const OPENVERSE_API = 'https://api.openverse.org/v1/audio/';
+function openverseLicenseAllowed(license) {
+  return ['by', 'by-sa', 'cc0', 'pdm'].includes(String(license || '').toLowerCase());
+}
+export const openverseAudio = {
+  async search(query) {
+    const params = new URLSearchParams({
+      q: query,
+      category: 'music',
+      license: 'by,by-sa,cc0,pdm',
+      page_size: '20'
+    });
+    const data = await getJSON(OPENVERSE_API + '?' + params);
+    return (data.results || []).filter(item =>
+      item.url && openverseLicenseAllowed(item.license) &&
+      Number(item.duration) >= 30 &&
+      !item.mature
+    ).map(item => ({
+      id: 'openverse:' + item.id,
+      source: 'openverse',
+      title: item.title || 'Untitled recording',
+      artist: item.creator || 'Unknown creator',
+      album: '',
+      art: item.thumbnail || '',
+      duration: Number(item.duration) || 0,
+      durationMs: Number(item.duration) ? Math.round(Number(item.duration) * 1000) : null,
+      quality: Number(item.bit_rate) || 0,
+      license: item.license + (item.license_version ? ' ' + item.license_version : ''),
+      licenseUrl: item.license_url || '',
+      attribution: item.attribution || [item.title, item.creator, item.license].filter(Boolean).join(' · '),
+      page: item.foreign_landing_url || item.detail_url || '',
+      url: item.url,
+      download: ''
+    }));
+  }
+};
+
+// Wikimedia Commons is a smaller but genuinely free-licensed audio catalogue.
+function commonsLicenseAllowed(shortName = '') {
+  const value = String(shortName).toLowerCase();
+  if (value.includes('noncommercial') || value.includes('no derivatives') || value.includes('nd')) return false;
+  return value.includes('cc by') || value.includes('cc-by') || value.includes('cc0') || value.includes('public domain');
+}
+function parseCommonsDuration(value) {
+  const text = String(value || '').replace(/<[^>]*>/g, '').trim();
+  if (!text) return 0;
+  const match = text.match(/(?:(\\d+)\\s*h\\s*)?(?:(\\d+)\\s*min\\s*)?(?:(\\d+(?:\\.\\d+)?)\\s*s)?/i);
+  if (match && (match[1] || match[2] || match[3])) return (Number(match[1] || 0) * 3600) + (Number(match[2] || 0) * 60) + Number(match[3] || 0);
+  return parseArchiveDuration(text);
+}
+export const wikimediaAudio = {
+  async search(query) {
+    const params = new URLSearchParams({
+      action: 'query',
+      format: 'json',
+      origin: '*',
+      generator: 'search',
+      gsrsearch: 'filemime:audio ' + query,
+      gsrnamespace: '6',
+      gsrlimit: '20',
+      prop: 'imageinfo',
+      iiprop: 'url|extmetadata|mime|size'
+    });
+    const data = await getJSON('https://commons.wikimedia.org/w/api.php?' + params);
+    const pages = Object.values(data.query?.pages || {});
+    return pages.map(page => {
+      const info = page.imageinfo?.[0] || {};
+      const meta = info.extmetadata || {};
+      const licenseName = meta.LicenseShortName?.value || '';
+      const duration = parseCommonsDuration(meta.Duration?.value);
+      const audioUrl = info.url || '';
+      if (!/^https?:/.test(audioUrl) || !String(info.mime || '').startsWith('audio/') ||
+          !commonsLicenseAllowed(licenseName) || !duration || duration < 30) return null;
+      const artist = meta.Artist?.value || meta.Credit?.value || page.title.replace(/^File:/, '');
+      return {
+        id: 'wikimedia:' + page.pageid,
+        source: 'wikimedia',
+        title: page.title.replace(/^File:/, '').replace(/\\.(mp3|ogg|oga|flac|wav|mid|midi)$/i, ''),
+        artist: String(artist).replace(/<[^>]*>/g, '').trim(),
+        album: '',
+        art: '',
+        duration,
+        durationMs: Math.round(duration * 1000),
+        quality: 0,
+        license: licenseName,
+        licenseUrl: meta.LicenseUrl?.value || '',
+        attribution: String(meta.Artist?.value || meta.Credit?.value || 'Wikimedia Commons contributor').replace(/<[^>]*>/g, '').trim(),
+        page: 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g, '_')),
+        url: audioUrl,
+        download: ''
+      };
+    }).filter(Boolean);
+  }
+};
