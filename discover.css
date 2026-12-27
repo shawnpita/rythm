@@ -1,0 +1,369 @@
+/* Rythm Discover — layered catalogue and result surfaces.
+   Kept separate from style.css so Discover can evolve without colliding with global theme work. */
+
+.discover-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, .86fr);
+  align-items: end;
+  gap: clamp(18px, 3vw, 34px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0 0 clamp(22px, 3vw, 34px);
+  padding: clamp(20px, 3vw, 34px);
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse at 92% 4%, rgba(124, 116, 255, .18), transparent 45%),
+    linear-gradient(135deg, var(--glass-bg-elevated), var(--glass-bg));
+  box-shadow: var(--glass-shadow-elevated);
+}
+.discover-header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 340px;
+  height: 220px;
+  right: -120px;
+  bottom: -155px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: .10;
+  filter: blur(54px);
+  pointer-events: none;
+}
+.discover-hero-copy { min-width: 0; }
+.discover-hero-copy .section-kicker { display: inline-flex; margin-bottom: 7px; }
+.discover-title {
+  margin: 0 !important;
+  font-size: clamp(34px, 5vw, 54px) !important;
+  line-height: 1.02;
+  letter-spacing: -.055em;
+}
+.discover-hero-copy .note {
+  max-width: 540px;
+  margin: 10px 0 0;
+  line-height: 1.55;
+}
+.discover-search-bar {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  border-radius: 999px;
+  background: var(--glass-bg-elevated);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+.discover-search-bar input {
+  min-width: 0;
+  width: 100%;
+  height: 46px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text);
+}
+.discover-search-bar input:focus { outline: none; box-shadow: none !important; }
+.discover-search-bar button {
+  flex: none;
+  min-width: 96px;
+  height: 46px;
+  border-radius: 999px !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .15);
+}
+.discover-showcase { gap: clamp(18px, 2.5vw, 28px); }
+.discover-showcase > section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+.discover-top10-section,
+.discover-artists-section,
+.discover-genres-section {
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--glass-border);
+  border-radius: 26px;
+  background:
+    linear-gradient(150deg, var(--glass-bg-elevated), var(--glass-bg));
+  box-shadow: var(--glass-shadow);
+}
+.discover-top10-section .shelf-heading,
+.discover-artists-section .shelf-heading,
+.discover-genres-section .shelf-heading { margin-bottom: 16px; }
+.discover-top10-section .shelf-heading h2,
+.discover-artists-section .shelf-heading h2,
+.discover-genres-section .shelf-heading h2 {
+  font-size: clamp(18px, 2vw, 23px);
+  letter-spacing: -.035em;
+}
+.discover-top10-list.is-stacked {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 2px 2px 9px;
+}
+.row.discover-rank-card.discover-stack-card {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  min-width: 0;
+  min-height: 76px;
+  padding: 11px 13px;
+  border-radius: 19px;
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  background:
+    linear-gradient(135deg, var(--glass-bg-hover), var(--glass-bg-elevated) 65%, var(--glass-bg));
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, .12),
+    inset 0 1px 0 rgba(255, 255, 255, .09);
+  z-index: calc(20 - var(--stack-i, 0));
+  transform: translate3d(0, 0, 0) scale(calc(1 - (var(--stack-i, 0) * .0007)));
+  opacity: 1;
+  will-change: auto;
+  transition:
+    transform 240ms cubic-bezier(.16, 1, .3, 1),
+    border-color 220ms ease,
+    box-shadow 240ms ease,
+    background 220ms ease;
+}
+.discover-stack-card::before,
+.discover-stack-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 10px;
+  right: 10px;
+  height: 100%;
+  border: 1px solid var(--glass-border);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.discover-stack-card::before {
+  bottom: -5px;
+  background: var(--glass-bg-elevated);
+  opacity: .64;
+  transform: scale(.985);
+}
+.discover-stack-card::after {
+  bottom: -9px;
+  left: 18px;
+  right: 18px;
+  background: var(--glass-bg);
+  opacity: .38;
+  transform: scale(.96);
+}
+.discover-stack-card.is-active,
+.discover-stack-card:hover,
+.discover-stack-card:focus-within {
+  z-index: 40;
+  transform: translate3d(0, -3px, 0) scale(1.012);
+  border-color: var(--accent);
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, .19),
+    0 0 0 1px rgba(255, 255, 255, .035),
+    inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+.discover-stack-card .discover-rank-num {
+  font-size: 19px;
+  letter-spacing: -.04em;
+  opacity: .9;
+}
+.discover-stack-card .discover-rank-meta strong { font-size: 13px; }
+.discover-stack-card .discover-rank-meta span { font-size: 11px; }
+.discover-stack-card .discover-rank-actions {
+  opacity: 1;
+  transform: none;
+  gap: 4px;
+}
+.discover-stack-card .discover-rank-actions button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+}
+.discover-stack-card .discover-rank-actions button:hover { transform: translateY(-1px); }
+.discover-stack-card .stack-play-btn {
+  background: var(--cta-bg) !important;
+  color: var(--cta-ink) !important;
+}
+.discover-artists-section { min-width: 0; }
+.discover-artists-rail {
+  gap: 13px;
+  padding: 4px 2px 13px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.discover-artist-card {
+  flex-basis: clamp(126px, 14vw, 152px);
+  border-radius: 21px;
+  border-color: var(--glass-border);
+  background: linear-gradient(155deg, var(--glass-bg-elevated), var(--glass-bg));
+  box-shadow: var(--glass-shadow);
+  scroll-snap-align: start;
+}
+.discover-artist-card:hover,
+.discover-artist-card:focus-visible {
+  transform: translate3d(0, -4px, 0);
+  border-color: var(--glass-border-strong, var(--accent));
+  box-shadow: var(--glass-shadow-elevated);
+}
+.discover-artist-avatar {
+  overflow: hidden;
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .16);
+}
+.discover-genre-grid { gap: 11px; }
+.discover-genre-card {
+  position: relative;
+  isolation: isolate;
+  min-height: 116px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .13);
+  border-radius: 20px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .13);
+  transition: transform 220ms cubic-bezier(.16, 1, .3, 1), box-shadow 220ms ease;
+}
+.discover-genre-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 105px;
+  height: 105px;
+  right: -26px;
+  bottom: -35px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px rgba(255, 255, 255, .045), 0 0 0 25px rgba(255, 255, 255, .025);
+  pointer-events: none;
+}
+.discover-genre-card:hover,
+.discover-genre-card:focus-visible {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 17px 35px rgba(0, 0, 0, .2);
+}
+.discover-spotlight-grid { gap: 14px; }
+.discover-spotlight-card {
+  min-height: 200px;
+  padding: clamp(19px, 2.6vw, 28px);
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  border-radius: 24px;
+  box-shadow: var(--glass-shadow-elevated);
+  text-align: left;
+  transition: transform 240ms cubic-bezier(.16, 1, .3, 1), box-shadow 240ms ease;
+}
+.discover-spotlight-card:hover,
+.discover-spotlight-card:focus-visible {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, .18);
+}
+.discover-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  min-width: 0;
+}
+.discover-results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--glass-bg-elevated);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+.discover-results-head h2 { margin: 0; min-width: 0; font-size: clamp(17px, 2vw, 21px); }
+.discover-download-note {
+  margin: -7px 2px 0;
+  color: var(--mute);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.discover-search-results > section {
+  min-width: 0;
+  padding: clamp(13px, 1.8vw, 19px);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  background: linear-gradient(150deg, var(--glass-bg-elevated), var(--glass-bg));
+  box-shadow: var(--glass-shadow);
+}
+.discover-search-results > section > h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  letter-spacing: -.025em;
+}
+.discover-search-results .music-result {
+  min-width: 0;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .025);
+  transition: background 180ms ease, border-color 180ms ease;
+}
+.discover-search-results .music-result:hover {
+  background: var(--glass-bg-hover);
+}
+.download-to-library-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 33px;
+  padding: 0 11px;
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  border-radius: 999px;
+  background: var(--glass-bg-elevated);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.download-to-library-btn:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+}
+.download-to-library-btn.is-saved {
+  border-color: rgba(34, 197, 94, .45);
+  color: #16a34a;
+}
+html[data-theme="dark"] .download-to-library-btn.is-saved { color: #86efac; }
+@media (max-width: 900px) {
+  .discover-header { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .discover-search-bar { max-width: none; }
+  .discover-top10-list.is-stacked { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .discover-header {
+    gap: 16px;
+    padding: 19px 16px;
+    border-radius: 22px;
+  }
+  .discover-title { font-size: clamp(32px, 10vw, 43px) !important; }
+  .discover-search-bar { gap: 5px; padding: 5px; }
+  .discover-search-bar input { height: 44px; padding: 0 12px !important; }
+  .discover-search-bar button { min-width: 82px; height: 44px; padding: 0 14px !important; }
+  .discover-top10-section,
+  .discover-artists-section,
+  .discover-genres-section { padding: 15px 12px; border-radius: 21px; }
+  .discover-stack-card .discover-rank-actions button { width: 34px; height: 34px; }
+  .discover-results-head { align-items: flex-start; }
+  .discover-search-results > section { padding: 13px 10px; border-radius: 19px; }
+  .download-to-library-btn { min-height: 34px; padding: 0 9px; font-size: 10.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .discover-reveal,
+  .discover-reveal.is-inview,
+  .discover-stack-card,
+  .discover-stack-card:hover,
+  .discover-artist-card,
+  .discover-genre-card,
+  .discover-spotlight-card {
+    transition: none !important;
+    transform: none !important;
+    animation: none !important;
+  }
+}
