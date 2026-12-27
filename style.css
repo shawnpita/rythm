@@ -4910,3 +4910,192 @@ html[data-theme="light"] .np-ambient-bg { opacity: .26; }
   .np-disc-page { padding-top: calc(env(safe-area-inset-top) + 6px); }
 }
 @media (prefers-reduced-motion: reduce) { .np-now-playing-cd .cd-disc-art { animation: none !important; } }
+
+
+/* ============================================================================
+   Now Playing v52 — one media-area swipe strip; desktop keeps all three panels.
+   Mobile slide order: Lyrics ← Artwork → CD. The controls stay outside the strip.
+   ============================================================================ */
+.np-track-row { grid-template-columns: 40px minmax(0,1fr) 40px; }
+.np-track-like {
+  grid-column: 1; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(var(--np-accent-rgb),.10);
+  border: 1px solid rgba(var(--np-accent-rgb),.22); color: var(--text-soft);
+  font-size: 19px; line-height: 1;
+  transition: color 180ms ease, background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+.np-track-like:hover { color: var(--np-accent); background: rgba(var(--np-accent-rgb),.18); }
+.np-track-like.on { color: var(--np-accent); background: rgba(var(--np-accent-rgb),.20); border-color: rgba(var(--np-accent-rgb),.42); }
+.np-tools { grid-template-columns: repeat(3,minmax(0,1fr)); }
+
+/* Fixed, non-editable Liked Songs cover: red disc under the same jewel-case frame. */
+.liked-songs-cover .liked-red-disc {
+  position: absolute; z-index: 1; top: 5.5%; left: 6%; width: 88.2%; height: 88.2%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #16090b 0 3.8%, #f7b2aa 4.2% 5.3%, #7f111b 5.8% 7.2%, transparent 7.6% 27.5%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255,226,222,.22) 0 1px, transparent 1.6px 5px),
+    conic-gradient(from 12deg, #7f111b, #ed444b 16%, #8d111e 31%, #f05d58 47%, #a71926 64%, #6f0c18 82%, #e34b51);
+  -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, transparent 0 28%, #000 29% 100%);
+  mask-image: radial-gradient(circle closest-side at 50% 50%, transparent 0 28%, #000 29% 100%);
+}
+.liked-songs-cover .cd-case-overlay { z-index: 2; }
+.liked-songs-cover .cd-sheen { z-index: 3; }
+.liked-songs-pl-card { position: relative; }
+.liked-songs-pl-card > strong { color: var(--text); }
+
+/* Equalizer: comfortable horizontal preset controls and reliable touch sliders. */
+.eq-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; }
+.eq-toolbar button {
+  min-height:36px; padding:8px 12px; border-radius:999px;
+  background:var(--surface); border:1px solid var(--line); color:var(--text-soft);
+  font-size:12px; font-weight:700;
+}
+.eq-toolbar button.active,
+.eq-toolbar button[data-bass-mode].active {
+  background:var(--accent); border-color:transparent; color:var(--accent-ink);
+}
+.eq-presets button { border:1px solid var(--line); }
+.eq-presets button.active { border-color:transparent; }
+.eq-band input {
+  writing-mode: vertical-lr; direction: rtl; appearance: auto;
+  height: 112px; width: 26px; padding:0; accent-color:var(--accent);
+  touch-action: pan-x;
+}
+.eq-band output { min-width:4.5em; text-align:center; font-variant-numeric:tabular-nums; }
+.eq-note.is-limited { color:var(--badge-prev-fg); }
+
+/* Stronger real artwork wash on the left; the mask dissolves it before the lyrics. */
+.now-playing:not([hidden]) { background:rgba(7,8,13,.32); }
+html[data-theme="light"] .now-playing:not([hidden]) { background:rgba(233,238,246,.30); }
+.np-art-bg-layer {
+  background-position:left center;
+  filter:blur(22px) saturate(1.68) brightness(1.24);
+}
+.np-art-bg-layer.has-art.is-active { opacity:.98; }
+html[data-theme="light"] .np-art-bg-layer.has-art.is-active { opacity:.88; }
+.np-art-backdrop {
+  -webkit-mask-image:linear-gradient(90deg,#000 0%,rgba(0,0,0,.98) 32%,rgba(0,0,0,.82) 48%,rgba(0,0,0,.42) 64%,transparent 80%);
+  mask-image:linear-gradient(90deg,#000 0%,rgba(0,0,0,.98) 32%,rgba(0,0,0,.82) 48%,rgba(0,0,0,.42) 64%,transparent 80%);
+}
+.np-ambient-bg { opacity:.14; }
+html[data-theme="light"] .np-ambient-bg { opacity:.12; }
+
+/* Desktop: artwork/player on the left, CD pushed toward lyrics, lyrics on the right. */
+@media (min-width:960px) {
+  .np-pager {
+    grid-template-columns:minmax(230px,.88fr) minmax(300px,1.12fr) minmax(220px,.9fr) !important;
+    grid-template-rows:minmax(0,1fr) auto !important;
+    align-items:stretch;
+  }
+  .np-page-player,
+  .np-media-swipe { display:contents !important; }
+  .np-media-swipe > .np-artwork-stage:not(.np-cd-artwork-stage) {
+    grid-column:1; grid-row:1; width:100%; max-width:none; min-width:0;
+    height:min(44vh, calc(100% - 10px)); max-height:460px; min-height:190px;
+    align-self:start; justify-self:stretch; flex:none;
+  }
+  .np-page-player > .np-sheet {
+    grid-column:1; grid-row:2; width:100%; max-width:none; min-width:0;
+    margin:12px 0 0; align-self:end; justify-self:stretch;
+  }
+  .np-media-swipe > .np-cd-artwork-stage {
+    grid-column:2; grid-row:1; display:flex; align-items:center; justify-content:flex-end;
+    width:100%; height:100%; min-width:0; min-height:0; max-width:none;
+    border-radius:0; background:transparent; box-shadow:none; overflow:visible;
+  }
+  .np-media-swipe .np-disc-stage {
+    width:100%; max-width:100%; padding:0; align-items:flex-end; justify-content:center;
+    transform:translateX(clamp(12px,2vw,32px));
+  }
+  .np-media-swipe .np-now-playing-cd {
+    width:clamp(220px,23vw,330px); max-width:92%;
+  }
+  .np-media-swipe > #npLyricsCard.np-lyrics {
+    grid-column:3; grid-row:1; width:100%; max-width:none; min-width:0;
+    height:100%; max-height:100%; min-height:0; align-self:stretch;
+    display:flex !important; flex-direction:column;
+  }
+  #npLyricsCard .np-lyrics-actions { display:flex !important; }
+}
+
+/* Mobile: only the art window slides. Track info, transport and tools stay fixed. */
+@media (max-width:959px) {
+  .np-page-player {
+    display:flex !important; flex:0 0 100%; width:100%; max-width:none; height:100%;
+    min-height:0; padding:calc(env(safe-area-inset-top) + 10px) 12px max(10px,env(safe-area-inset-bottom));
+    flex-direction:column; align-items:center; gap:10px; overflow:hidden;
+  }
+  .np-media-swipe {
+    display:flex; flex:1 1 0; width:100%; min-width:0; min-height:0; height:0;
+    flex-direction:row; align-items:stretch; gap:0;
+    overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch; scroll-snap-type:x mandatory;
+    scroll-snap-stop:always; scrollbar-width:none; touch-action:pan-x pan-y;
+  }
+  .np-media-swipe::-webkit-scrollbar { display:none; }
+  .np-media-swipe > #npLyricsCard.np-lyrics,
+  .np-media-swipe > .np-artwork-stage {
+    position:relative !important; inset:auto !important; left:auto !important; right:auto !important; bottom:auto !important;
+    display:flex !important; flex:0 0 100%; width:100%; min-width:100%; max-width:none;
+    height:100%; max-height:none; min-height:0; margin:0;
+    scroll-snap-align:start; scroll-snap-stop:always; overflow:hidden;
+  }
+  .np-media-swipe > .np-artwork-stage:not(.np-cd-artwork-stage) {
+    flex-direction:column; border-radius:26px; min-height:0;
+  }
+  .np-media-swipe > .np-cd-artwork-stage {
+    flex-direction:column; align-items:center; justify-content:center;
+    border-radius:26px; background:transparent; box-shadow:none;
+    padding:10px; overflow:hidden;
+  }
+  .np-media-swipe .np-disc-stage {
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    width:100%; padding:0; gap:0;
+  }
+  .np-media-swipe .np-now-playing-cd {
+    width:min(76vw,42vh,300px); max-width:100%; height:auto;
+  }
+  .np-media-swipe > #npLyricsCard.np-lyrics {
+    flex-direction:column; border-radius:22px; padding:0;
+    background:rgba(12,14,22,.66); border:1px solid rgba(255,255,255,.13);
+    box-shadow:0 18px 46px rgba(0,0,0,.18);
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+  }
+  html[data-theme="light"] .np-media-swipe > #npLyricsCard.np-lyrics {
+    background:rgba(255,255,255,.76); border-color:rgba(15,23,42,.13);
+  }
+  .np-media-swipe #npLyricsCard .np-lyrics-bar {
+    display:flex; flex-direction:column; align-items:stretch; gap:9px;
+    flex:none; padding:12px; border-bottom:1px solid rgba(255,255,255,.09);
+  }
+  .np-media-swipe #npLyricsCard .np-lyrics-meta-bar { justify-content:space-between; }
+  .np-media-swipe #npLyricsCard .np-lyrics-actions { display:flex !important; }
+  .np-media-swipe #lyricsStatusHint { flex:none; padding:8px 14px 0; }
+  .np-media-swipe #lyricsContent:not([hidden]) {
+    display:block; flex:1 1 auto; min-height:0; max-height:none;
+    padding:10px 14px 18px; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  }
+  .np-media-swipe #lyricsContent[hidden] { display:none !important; }
+  .np-media-swipe #lyricsLines { padding:8px 0 22px; }
+  .np-media-swipe #npLyricsCard .lyric-line { text-align:center; }
+  .np-page-player > .np-sheet {
+    flex:none; width:min(100%,440px); max-width:440px; margin:0;
+    padding:14px 14px 12px; gap:10px; border-radius:22px;
+  }
+  .np-page-player .np-track-row { grid-template-columns:36px minmax(0,1fr) 36px; gap:6px; }
+  .np-page-player .np-track-like { width:34px; height:34px; }
+  .np-page-player .np-add-btn { width:36px; height:36px; }
+  .np-page-player .np-track-meta strong { font-size:16px; }
+  .np-page-player .np-controls { gap:4px; grid-template-columns:36px 42px minmax(72px,1.1fr) 42px 36px; }
+  .np-page-player .np-controls button { width:36px; height:36px; }
+  .np-page-player .np-controls button.np-step-btn { width:42px; height:42px; }
+  .np-page-player .np-controls button.np-play { min-width:72px; height:46px; }
+  .np-page-player .np-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+
+/* Keep the red Liked Songs disc fixed and its case frame crisp. */
+.liked-songs-cover .liked-red-disc { pointer-events:none; }
+@media (prefers-reduced-motion: reduce) {
+  .np-now-playing-cd .cd-disc-art { animation:none !important; }
+}
