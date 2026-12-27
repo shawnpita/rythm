@@ -7,6 +7,7 @@ import {getAppleMusicKit,authorizeAppleMusic,searchAppleMusicTracks,playAppleMus
 import {THEME_STORAGE_KEY,GLASS_STORAGE_KEY,normalizeThemeMode,normalizeGlassMode,resolveEffectiveTheme,getNextThemeMode,getPlaylistCoverArt,formatRank,deriveTopArtists,safeCssUrl,formatThemeLabel} from './theme.js';
 import {AUTO_LYRICS_STORAGE_KEY,isSupportedAudioFile,inferAudioMimeType,buildLyricsLines,fetchLyricsForTrack,findActiveLyricIndex} from './lyrics.js';
 import {MIX_BLEND_STORAGE_KEY,MIX_DURATION_STORAGE_KEY,UPDATE_MODE_STORAGE_KEY,normalizeUpdateMode,normalizeCrossfadeSeconds,recordTrackPlay,getTrackPlayCount,mergeTrackPools,computePersonalizedTopTen,computePersonalizedTopArtists,summarizeQueueGenres,synchronizeQueueOrder,extractDominantColorFromImage} from './rythm-engine.js';
+import {createCassetteStage} from './cassette-3d.js';
 const $=s=>document.querySelector(s), audio=$('#audio'), deckB=$('#audioDeckB'), view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 try { ['rythm.jamendoClientId','rythm.listenbrainzUser','rythm.proxyBaseUrl'].forEach(key=>localStorage.removeItem(key)); } catch {}
@@ -26,6 +27,7 @@ let isPlaylistQueue=false;
 let swRegistration=null, waitingSw=null;
 let storageStatus={persisted:false,usageMB:0,quotaMB:0,checked:false,supported:typeof navigator!=='undefined'&&!!navigator.storage};
 let crossfadeInProgress=false, crossfadeTimer=null, deckBBlobUrl=null, crossfadeTargetIdx=-1, crossfadeSrc='', crossfadeTargetIsHls=false;
+let cassetteStage=null;
 let lastAccentArt='';
 const AUDIO_ACCEPT='audio/*,.mp3,.mpga,.mpeg,.m4a,.m4b,.m4p,.m4r,.aac,.wav,.wave,.flac,.ogg,.oga,.opus,.webm,.aiff,.aif,.aifc,.caf,.alac,.amr,.awb,.wma,.3gp,.3ga,.ac3,.mp4,.spx';
 let currentLyrics={trackId:'',record:null,lines:[],isSynced:false,isEstimated:false,activeIndex:-1,loading:false};
@@ -233,6 +235,9 @@ function syncLyricsCardState(){
  const hasLines=currentLyrics.lines.length>0;
  const searching=!!currentLyrics.loading;
  const formOpen=!!(form&&!form.hidden);
+ const quickSearch=$('#lyricsQuickSearch'),lyricsActions=$('#npLyricsCard .np-lyrics-actions');
+ if(quickSearch)quickSearch.hidden=hasLines;
+ if(lyricsActions)lyricsActions.hidden=hasLines;
  if(card){
   card.classList.toggle('has-lyrics',hasLines);
   card.classList.toggle('is-searching',searching);
@@ -450,6 +455,8 @@ function syncNpPagerDots(){
  const pager=$('#npPager');if(!pager)return;
  const page=Math.round(pager.scrollLeft/Math.max(1,pager.clientWidth));
  document.querySelectorAll('.np-dot').forEach(dot=>dot.classList.toggle('active',Number(dot.dataset.npPage)===page));
+ const expanded=!$('#nowPlaying').hidden;
+ cassetteStage?.setVisible(!!expanded&&(window.innerWidth>=960||page===1));
 }
 function ensureDesktopLyricsOpen(){
  syncLyricsCardState();
@@ -488,8 +495,20 @@ const P={
  queue(){const panel=$('#queue');panel.hidden=!panel.hidden;panel.setAttribute('aria-hidden',String(panel.hidden));if(!panel.hidden)$('#queueItems').focus();paint()},
  equalizer(){if(cur()?.source==='apple-musickit')return toast('Apple Music protects its audio stream from external equalizer processing.');$('#eqDialog').showModal();soundEffects.refresh()}
 };
+cassetteStage=createCassetteStage({
+ mount:$('#cassetteStage'),
+ onSelect:index=>{
+  if(!Number.isInteger(index)||index<0||index>=lib.queue.length)return;
+  if(index===lib.index){P.toggle();return}
+  const pager=$('#npPager'),keepCassettePage=window.innerWidth<960&&pager&&pager.scrollLeft>pager.clientWidth*.5;
+  lib.index=index;
+  Promise.resolve(load(true)).finally(()=>{
+   if(keepCassettePage&&pager)requestAnimationFrame(()=>pager.scrollTo({left:pager.clientWidth,behavior:'auto'}));
+  });
+ }
+});
 function expandPlayer(){if(!cur())return toast('Choose a track first');$('#miniPlayer').hidden=true;$('#nowPlaying').hidden=false;const pager=$('#npPager');if(pager&&window.innerWidth<960)pager.scrollTo({left:0,behavior:'auto'});ensureDesktopLyricsOpen();syncNpPagerDots();const sc=$('.np-scroll');if(sc)sc.scrollTop=0}
-function minimisePlayer(){$('#nowPlaying').hidden=true;$('#miniPlayer').hidden=false}
+function minimisePlayer(){$('#nowPlaying').hidden=true;$('#miniPlayer').hidden=false;cassetteStage?.setVisible(false)}
 function paint(){
  const t=cur();
  const isPlayingNow=t?.source==='apple-musickit'?isAppleMusicPlaying():!audio.paused;
@@ -543,6 +562,9 @@ function paint(){
  if(!$('#queue').hidden)$('#queueItems').innerHTML=lib.queue.length
   ? (mixBlendEnabled?'<p class="queue-flow-note">Mix &amp; Blend active ('+mixBlendSeconds+'s crossfade) — tap <strong>Rythm Flow</strong> above to match vibes.</p>':'')+'<button class="queue-clear" data-q="clear">Clear upcoming</button>'+lib.queue.map((x,i)=>'<div class="row queue-row '+(i===lib.index?'on':'')+'"><div data-q="'+i+'" role="button" tabindex="0"><strong>'+esc(x.title)+'</strong><span>'+esc(x.artist)+'</span><small class="queue-source">'+(x.source==='local'?'Local Library':'Rythm')+'</small></div><button data-r="'+i+'" aria-label="Remove '+esc(x.title)+' from queue">×</button></div>').join('')
   : '<p class="queue-empty">Your queue is empty.<br>Pick a track or station to start listening.</p>';
+ const cassettePosition=t?.source==='apple-musickit'?(getAppleMusicSnapshot()?.currentTime||0):(audio.currentTime||0);
+ const cassetteDuration=t?.duration||(Number.isFinite(audio.duration)?audio.duration:0);
+ cassetteStage?.setQueue(lib.queue,lib.index,{playing:!!(t&&isPlayingNow),position:cassettePosition,duration:cassetteDuration});
 }
 function rows(list,pl){
  const l=lists.push({list,pl})-1;
@@ -1721,7 +1743,7 @@ if('serviceWorker' in navigator){
  }).catch(error=>console.error('Rythm service worker registration failed',error));
 }
 addEventListener('hashchange',render);
-addEventListener('resize',()=>{if(!$('#nowPlaying').hidden)ensureDesktopLyricsOpen()});
+addEventListener('resize',()=>{if(!$('#nowPlaying').hidden){ensureDesktopLyricsOpen();syncNpPagerDots()}});
 lib={...lib,...await tx('kv','readonly',s=>s.get('lib')).catch(()=>null)};
 if(!lib.stats||typeof lib.stats!=='object')lib.stats={};
 for(const key of ['likes','recent','queue'])lib[key]=(Array.isArray(lib[key])?lib[key]:[]).filter(track=>!isTransientTrack(track)&&hasRythmPlayback(track));
