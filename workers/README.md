@@ -46,6 +46,37 @@ The official route calls `search.list` and `videos.list`, verifies that a result
 
 The YouTube Music catalogue adapter is retained as legacy metadata code only. The current app does not call it and does not use its videos for playback.
 
+## Apple MusicKit on the web
+
+Apple Music playback runs in the browser; Rythm does not need an Apple device to use MusicKit. The app owner still needs an Apple Developer account with a MusicKit key. All key management is available from Apple's developer website.
+
+1. Enroll in the Apple Developer Program using your Apple Account and complete its required account verification.
+2. Open **Certificates, Identifiers & Profiles** in the Apple Developer website. Create a **Media ID** for Rythm and enable MusicKit for it, then create a **MusicKit private key**.
+3. Download the `.p8` file once and keep it private. Record the key ID shown by Apple and the Team ID from Membership.
+4. In Cloudflare, open the `rythm` Worker → **Settings → Variables and Secrets**. Add these as **Secrets**:
+   - `APPLE_MUSICKIT_KEY_ID`
+   - `APPLE_MUSICKIT_TEAM_ID`
+   - `APPLE_MUSICKIT_PRIVATE_KEY_P8` — paste the entire PEM text from the downloaded file, including the BEGIN/END lines.
+5. Deploy the Worker. Visit `/health` and confirm `apple_musickit: true`.
+6. Open Rythm → **Providers** → **Connect Apple Music** in a browser. The browser will handle Apple Music account authorization. Listeners need their own eligible Apple Music subscription for full-length playback.
+
+Do not upload the `.p8` file to GitHub, paste it into chat, or place it in `runtime-config.js`. Apple MusicKit's browser player cannot be routed through Rythm's Web Audio equalizer; other direct-stream sources continue to use the existing Rythm effects.
+
+## SoundCloud custom-player access
+
+SoundCloud's custom player uses the public API's AAC HLS transcoding URLs. SoundCloud requires an app registration; its current API guide identifies Artist Pro as part of the application-registration path and exposes a browser app-management page at <https://soundcloud.com/you/apps>. Obtain the Client ID and Client Secret from the registered app.
+
+**Important:** Rythm's multi-catalogue on-demand use must be explicitly licensed by SoundCloud. Do not set the approval flag just because an API app has been created. First submit the exact use case using the SoundCloud access process in the Rythm Providers page and obtain written approval that covers searching and streaming multiple creators' public tracks alongside other catalogues in a custom HLS player.
+
+Only after receiving that written approval, add these Cloudflare Worker secrets:
+
+- `SOUNDCLOUD_CLIENT_ID`
+- `SOUNDCLOUD_CLIENT_SECRET`
+- `SOUNDCLOUD_MULTI_CATALOGUE_APPROVED` = `true`
+- `SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE` = the reference/identifier of SoundCloud's written approval
+
+Deploy the Worker and check `/soundcloud/status` for `ready: true`. The route uses application-level OAuth client credentials for public resources and only returns streams SoundCloud marks playable. AAC HLS is preferred; it does not download or persist SoundCloud audio. Rythm retains SoundCloud attribution (uploader, logo and original permalink) in results and Now Playing, and leaves SoundCloud items out of durable likes, playlists, recent history, downloads and offline storage.
+
 ## Security and terms
 
 - Never commit Jamendo, ListenBrainz, SoundCloud or YouTube API credentials into GitHub or `runtime-config.js`.
