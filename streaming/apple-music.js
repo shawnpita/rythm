@@ -205,6 +205,8 @@ export async function stopAppleMusic() {
 export async function seekAppleMusic(seconds) {
   const player = playerFor();
   const target = numberFrom(seconds);
+  const music = musicKitInstance;
+  if (typeof music?.seekToTime === 'function') return music.seekToTime(target);
   if (typeof player?.seekToTime === 'function') return player.seekToTime(target);
   if (player && 'playbackTime' in player) {
     player.playbackTime = target;
@@ -218,9 +220,11 @@ export async function seekAppleMusic(seconds) {
 }
 
 export function setAppleMusicVolume(value) {
-  const player = playerFor();
+  const music = musicKitInstance;
+  const player = playerFor(music);
   const volume = Math.max(0, Math.min(1, Number(value) || 0));
   if (player && 'volume' in player) player.volume = volume;
+  else if (music && 'volume' in music) music.volume = volume;
 }
 
 export function getAppleMusicSnapshot() {
@@ -230,8 +234,9 @@ export function getAppleMusicSnapshot() {
   const playingState = music?.PlaybackStates?.playing ?? window.MusicKit?.PlaybackStates?.playing;
   return {
     currentTime: numberFrom(player?.currentPlaybackTime ?? player?.playbackTime ?? music?.currentPlaybackTime),
-    duration: numberFrom(player?.currentPlaybackDuration ?? music?.currentPlaybackDuration),
-    isPlaying: player?.isPlaying === true || state === playingState ||
+    duration: numberFrom(player?.currentPlaybackDuration ?? music?.currentPlaybackDuration ??
+      (Number(music?.nowPlayingItem?.attributes?.durationInMillis) / 1000)),
+    isPlaying: player?.isPlaying === true || music?.isPlaying === true || state === playingState ||
       String(state || '').toLowerCase() === 'playing'
   };
 }
