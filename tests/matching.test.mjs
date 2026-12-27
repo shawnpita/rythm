@@ -55,3 +55,12 @@ test('prefers ISRC identity before source priority', () => {
   ].sort(compareCandidates);
   assert.equal(best[0].providerId, 'audius');
 });
+
+test('accepts exact title searches when the user did not provide an artist', () => {
+  const match = scoreCandidate(
+    { title: 'Dreams', artist: '', durationMs: 0 },
+    { title: 'Dreams', artist: 'Fleetwood Mac', durationMs: 257000, streamUrl: 'https://audio.test/dreams.mp3' }
+  );
+  assert.equal(match.accepted, true);
+  assert.equal(match.titleScore, 1);
+});
