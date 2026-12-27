@@ -188,3 +188,32 @@ export function scoreRelatedVersion(recording = {}, candidate = {}) {
     score: titleScore * 0.72 + artistScore * 0.28
   };
 }
+
+
+export function scorePlatformAlternative(recording = {}, candidate = {}) {
+  const isOfficialVideo = !!(candidate.youtubeVideoId || candidate.track?.youtubeVideoId);
+  if (!isOfficialVideo) return { accepted: false, score: 0, version: null };
+  const expectedTitle = normalizeMusicText(recording.title || '');
+  const expectedArtist = normalizeMusicText(recording.artist || '');
+  const candidateTitle = normalizeMusicText(candidate.title || '');
+  const candidateArtist = normalizeMusicText(candidate.artist || '');
+  const expectedCombined = [expectedTitle, expectedArtist].filter(Boolean).join(' ');
+  const candidateCombinedTitle = [candidateTitle, candidateArtist].filter(Boolean).join(' ');
+  const titleScore = Math.max(
+    tokenSimilarity(expectedTitle, candidateTitle),
+    tokenSimilarity(expectedTitle, candidateCombinedTitle),
+    tokenSimilarity(expectedCombined, candidateTitle),
+    tokenSimilarity(expectedCombined, candidateCombinedTitle)
+  );
+  const artistScore = expectedArtist
+    ? Math.max(tokenSimilarity(expectedArtist, candidateArtist), tokenSimilarity(expectedArtist, candidateTitle))
+    : 1;
+  const accepted = titleScore >= 0.80 && (artistScore >= 0.60 || titleScore >= 0.94);
+  return {
+    accepted,
+    version: { code: 'youtube', label: 'YouTube version' },
+    titleScore,
+    artistScore,
+    score: titleScore * 0.75 + artistScore * 0.25
+  };
+}
