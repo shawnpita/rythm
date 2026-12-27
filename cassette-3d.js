@@ -22,6 +22,55 @@ function ensureThree() {
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const trackKey = track => String(track?.id || [track?.source, track?.title, track?.artist].filter(Boolean).join(':') || '');
+  let cassetteAudioContext = null;
+  const playCassetteSound = kind => {
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) return;
+    try {
+      if (!cassetteAudioContext) cassetteAudioContext = new AudioContextCtor();
+      const ctx = cassetteAudioContext;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const now = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(.16, now);
+      master.connect(ctx.destination);
+      const click = (offset, frequency, amount) => {
+        const at = now + offset;
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = 'square';
+        oscillator.frequency.setValueAtTime(frequency, at);
+        oscillator.frequency.exponentialRampToValueAtTime(Math.max(90, frequency * .34), at + .025);
+        gain.gain.setValueAtTime(amount, at);
+        gain.gain.exponentialRampToValueAtTime(.0001, at + .045);
+        oscillator.connect(gain).connect(master);
+        oscillator.start(at);
+        oscillator.stop(at + .055);
+      };
+      if (kind === 'play') {
+        click(0, 1450, .13);
+        click(.065, 760, .055);
+        const motor = ctx.createOscillator();
+        const motorGain = ctx.createGain();
+        motor.type = 'sawtooth';
+        motor.frequency.setValueAtTime(210, now + .02);
+        motor.frequency.exponentialRampToValueAtTime(82, now + .34);
+        motorGain.gain.setValueAtTime(.0001, now + .02);
+        motorGain.gain.linearRampToValueAtTime(.028, now + .07);
+        motorGain.gain.exponentialRampToValueAtTime(.0001, now + .4);
+        motor.connect(motorGain).connect(master);
+        motor.start(now + .02);
+        motor.stop(now + .42);
+      } else if (kind === 'flip') {
+        click(0, 920, .095);
+        click(.085, 1120, .07);
+      } else {
+        click(0, 680, .075);
+      }
+      setTimeout(() => { try { master.disconnect(); } catch (_) {} }, 650);
+    } catch (_) {}
+  };
+
 
 export function createCassetteStage({ mount, onSelect = () => {} } = {}) {
   if (!mount) return { setQueue() {}, setVisible() {}, destroy() {} };
@@ -652,6 +701,7 @@ export function createCassetteStage({ mount, onSelect = () => {} } = {}) {
     if (!model || model.relative !== 0) return;
     model.targetFlip += Math.PI;
     if (model.targetFlip > Math.PI * 1.5) model.targetFlip = 0;
+    playCassetteSound('flip');
   };
   const onWheel = event => {
     if (!requestedVisible || !state.queue.length) return;
@@ -690,6 +740,7 @@ export function createCassetteStage({ mount, onSelect = () => {} } = {}) {
   return {
     setQueue,
     setVisible,
+    playSound: playCassetteSound,
     destroy() {
       disposed = true;
       stop();
@@ -703,6 +754,7 @@ export function createCassetteStage({ mount, onSelect = () => {} } = {}) {
       mount.removeEventListener('wheel', onWheel);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (renderer) renderer.dispose();
+      if (cassetteAudioContext) cassetteAudioContext.close().catch(() => {});
       models.forEach(model => {
         model.labelTexture?.dispose();
         model.labelBackTexture?.dispose();
