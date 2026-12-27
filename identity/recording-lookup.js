@@ -24,9 +24,10 @@ function getProxyBase() {
 
 async function musicBrainzJson(path) {
   const proxy = getProxyBase();
+  const cleanPath = String(path || '').startsWith('/') ? String(path).slice(1) : String(path || '');
   const url = proxy
-    ? proxy + '/musicbrainz?path=' + encodeURIComponent('/ws/2/' + path.replace(/^\//, ''))
-    : MUSICBRAINZ_ROOT + path.replace(/^\\//, '');
+    ? proxy + '/musicbrainz?path=' + encodeURIComponent('/ws/2/' + cleanPath)
+    : MUSICBRAINZ_ROOT + cleanPath;
   return queueMusicBrainzRequest(async () => {
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },
