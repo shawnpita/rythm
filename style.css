@@ -162,34 +162,3 @@ footer#player{grid-area:play;display:block;padding:0;background:#0b0a10;border-t
 }
 
 
-/* Official video playback lives inside Rythm's expanded player. */
-.youtube-player-slot[hidden]{display:none!important}
-.youtube-player-slot{
- width:min(100%,560px);
- min-height:200px;
- aspect-ratio:16/9;
- flex:none;
- margin:12px auto 18px;
- border-radius:16px;
- overflow:hidden;
- background:#000;
- box-shadow:0 18px 48px #0007;
-}
-.youtube-player-slot iframe,
-.youtube-player-slot>div,
-.youtube-player-slot>div iframe{
- display:block;
- width:100%;
- height:100%;
- min-height:200px;
- border:0;
-}
-body.youtube-active .np-art,
-body.youtube-active .np-progress{display:none}
-body.youtube-active .np-track-meta{margin-top:14px}
-@media(max-width:480px){
- .youtube-player-slot{width:min(100%,560px);border-radius:12px}
-}
-
-body.embedded-active .np-progress{display:none}
-body.embedded-active .np-track-meta{margin-top:12px}
