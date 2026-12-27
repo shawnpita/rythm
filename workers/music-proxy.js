@@ -4,23 +4,35 @@ let lastMusicBrainzRequest = 0;
 let musicBrainzQueue = Promise.resolve();
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-let youtubeVisitorPromise;
+let youtubeClientConfigPromise;
 
-async function getYoutubeVisitorId() {
-  if (!youtubeVisitorPromise) youtubeVisitorPromise = (async () => {
+async function getYoutubeClientConfig() {
+  if (!youtubeClientConfigPromise) youtubeClientConfigPromise = (async () => {
     try {
       const response = await fetch('https://music.youtube.com/', {
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' },
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9'
+        },
         signal: AbortSignal.timeout(8000)
       });
-      if (!response.ok) return '';
+      if (!response.ok) return { visitorId: '', clientVersion: '' };
       const html = await response.text();
-      const match = html.match(/ytcfg\.set\s*\(\s*(\{[\s\S]*?\})\s*\)\s*;/);
-      if (!match) return '';
-      return String(JSON.parse(match[1]).VISITOR_DATA || '');
-    } catch { return ''; }
+      const blocks = html.matchAll(/ytcfg\\.set\\s*\\(\\s*(\\{[\\s\\S]*?\\})\\s*\\)\\s*;/g);
+      for (const match of blocks) {
+        try {
+          const config = JSON.parse(match[1]);
+          const visitorId = String(config.VISITOR_DATA || '');
+          const clientVersion = String(config.INNERTUBE_CLIENT_VERSION || '');
+          if (visitorId || clientVersion) return { visitorId, clientVersion };
+        } catch {}
+      }
+      return { visitorId: '', clientVersion: '' };
+    } catch {
+      return { visitorId: '', clientVersion: '' };
+    }
   })();
-  return youtubeVisitorPromise;
+  return youtubeClientConfigPromise;
 }
 
 export class MusicBrainzRateLimiter extends DurableObject {
@@ -274,8 +286,10 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
 
 async function searchYoutubeMusic(query, limit = 18) {
   const endpoint = 'https://music.youtube.com/youtubei/v1/search?alt=json';
-  const version = '1.' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.01.00';
-  const visitorId = await getYoutubeVisitorId();
+  const clientConfig = await getYoutubeClientConfig();
+  const fallbackVersion = '1.' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.01.00';
+  const version = clientConfig.clientVersion || fallbackVersion;
+  const visitorId = clientConfig.visitorId;
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -290,7 +304,7 @@ async function searchYoutubeMusic(query, limit = 18) {
     signal: AbortSignal.timeout(12000),
     body: JSON.stringify({
       context: {
-        client: { clientName: 'WEB_REMIX', clientVersion: version, hl: 'en', gl: 'UG' },
+        client: { clientName: 'WEB_REMIX', clientVersion: version, hl: 'en', gl: 'UG', ...(visitorId ? { visitorData: visitorId } : {}) },
         user: {}
       },
       query,
