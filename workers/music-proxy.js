@@ -1,5 +1,51 @@
+import { DurableObject } from "cloudflare:workers";
+
 let lastMusicBrainzRequest = 0;
 let musicBrainzQueue = Promise.resolve();
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export class MusicBrainzRateLimiter extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.queue = Promise.resolve();
+    this.lastRequestAt = 0;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.hostname !== 'musicbrainz.org' || !url.pathname.startsWith('/ws/2/recording/')) {
+      return json({ error: 'Only MusicBrainz recording lookups are allowed.' }, 400, {});
+    }
+
+    const run = async () => {
+      let last = this.lastRequestAt;
+      try {
+        const stored = Number(await this.ctx.storage.get('lastRequestAt')) || 0;
+        last = Math.max(last, stored);
+      } catch {}
+
+      // MusicBrainz requires no more than one request per second per application.
+      const wait = Math.max(0, 1200 - (Date.now() - last));
+      if (wait) await pause(wait);
+
+      const startedAt = Date.now();
+      this.lastRequestAt = startedAt;
+      try { await this.ctx.storage.put('lastRequestAt', startedAt); } catch {}
+
+      return fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': this.env.MUSICBRAINZ_USER_AGENT || 'Rythm/1.0 (https://shawnpita.github.io/rythm/)'
+        }
+      });
+    };
+
+    const result = this.queue.then(run);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+}
 
 const DEFAULT_ORIGIN = 'https://shawnpita.github.io';
 
@@ -64,16 +110,23 @@ async function cachedUpstream(url, maxAgeSeconds, fetcher) {
 }
 
 async function fetchMusicBrainz(url, env) {
+  const headers = {
+    Accept: 'application/json',
+    'User-Agent': env.MUSICBRAINZ_USER_AGENT || 'Rythm/1.0 (https://shawnpita.github.io/rythm/)'
+  };
+
+  // One Durable Object coordinates every visitor through a single global queue.
+  if (env.MUSICBRAINZ_RATE_LIMITER) {
+    const limiter = env.MUSICBRAINZ_RATE_LIMITER.getByName('global-musicbrainz');
+    return limiter.fetch(url.toString(), { headers });
+  }
+
+  // Local fallback keeps development deployments functional before the binding exists.
   const run = async () => {
-    const wait = Math.max(0, 1100 - (Date.now() - lastMusicBrainzRequest));
+    const wait = Math.max(0, 1200 - (Date.now() - lastMusicBrainzRequest));
     if (wait) await new Promise(resolve => setTimeout(resolve, wait));
     lastMusicBrainzRequest = Date.now();
-    return fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': env.MUSICBRAINZ_USER_AGENT || 'Rythm/1.0 (https://shawnpita.github.io/rythm/)'
-      }
-    });
+    return fetch(url, { headers });
   };
   const result = musicBrainzQueue.then(run);
   musicBrainzQueue = result.catch(() => {});
