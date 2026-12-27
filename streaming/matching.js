@@ -208,7 +208,7 @@ export function scorePlatformAlternative(recording = {}, candidate = {}) {
   const artistScore = expectedArtist
     ? Math.max(tokenSimilarity(expectedArtist, candidateArtist), tokenSimilarity(expectedArtist, candidateTitle))
     : 1;
-  const accepted = titleScore >= 0.80 && (artistScore >= 0.60 || titleScore >= 0.94);
+  const accepted = titleScore >= 0.80 && (!expectedArtist || artistScore >= 0.60);
   return {
     accepted,
     version: { code: 'youtube', label: 'YouTube version' },
