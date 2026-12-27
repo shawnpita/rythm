@@ -177,7 +177,7 @@ function paint(){
  document.querySelectorAll('[data-p=mute]').forEach(b=>b.classList.toggle('on',audio.muted));
  document.querySelectorAll('[data-p=like]').forEach(b=>{const liked=lib.likes.some(x=>x.id===t?.id);b.textContent=b.closest('.np-tools')?(liked?'♥ Like':'♡ Like'):(liked?'♥':'♡');b.classList.toggle('on',liked)});
  document.querySelectorAll('[data-id]').forEach(e=>e.classList.toggle('on',e.dataset.id===t?.id));
- if(!$('#queue').hidden)$('#queueItems').innerHTML='<button class="queue-clear" data-q="clear">Clear upcoming</button>'+lib.queue.map((x,i)=>'<div class="row queue-row '+(i===lib.index?'on':'')+'"><div data-q="'+i+'" role="button" tabindex="0"><strong>'+esc(x.title)+'</strong><span>'+esc(x.artist)+'</span><small class="queue-source">'+esc(x.activeSource||x.source||'Rythm')+'</small></div><button data-r="'+i+'" aria-label="Remove '+esc(x.title)+' from queue">×</button></div>').join('');
+ if(!$('#queue').hidden)$('#queueItems').innerHTML='<button class="queue-clear" data-q="clear">Clear upcoming</button>'+lib.queue.map((x,i)=>'<div class="row queue-row '+(i===lib.index?'on':'')+'"><div data-q="'+i+'" role="button" tabindex="0"><strong>'+esc(x.title)+'</strong><span>'+esc(x.artist)+'</span><small class="queue-source">'+'Rythm'+'</small></div><button data-r="'+i+'" aria-label="Remove '+esc(x.title)+' from queue">×</button></div>').join('');
 }
 function rows(list,pl){
  const l=lists.push({list,pl})-1;
@@ -378,7 +378,7 @@ $('#queue').onclick=e=>{
 };
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#queue').hidden){$('#queue').hidden=true;$('#queue').setAttribute('aria-hidden','true')}});
 $('#seek').oninput=$('#npSeek').oninput=e=>{if(isFinite(audio.duration))audio.currentTime=e.target.value/1000*audio.duration};
-$('#vol').oninput=e=>{lib.volume=+e.target.value;if(cur()?.youtubeVideoId&&ytPlayer)ytPlayer.setVolume(Math.round(lib.volume*100));else audio.volume=lib.volume;save()};
+$('#vol').oninput=e=>{lib.volume=+e.target.value;if(cur()?.youtubeVideoId){if(ytPlayer)ytPlayer.setVolume(Math.round(lib.volume*100));else toast('Use the video player controls for volume.')}else if(cur()?.embedUrl)toast('Use the embedded player controls for volume.');else audio.volume=lib.volume;save()};
 let saved=0;
 audio.ontimeupdate=()=>{$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
 audio.onplay=()=>{if('mediaSession'in navigator)try{navigator.mediaSession.playbackState='playing'}catch{}paint()};
