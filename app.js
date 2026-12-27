@@ -148,7 +148,7 @@ const save=()=>tx('kv','readwrite',s=>s.put(persistentLibrarySnapshot(),'lib')).
 const cur=()=>lib.queue[lib.index];
 let blobUrl, lists=[], loadId=0;
 let downloadsFolderTimer=null,downloadsFolderBusy=false;
-const soundEffects=createAudioEffects(audio,toast);
+const soundEffects=createAudioEffects(audio,toast,()=>audio);
 const streamResolver=new StreamResolver({
  identityLookup:(query,options={})=>lookupRecording(query,{
   getCache:key=>tx('lookups','readonly',s=>s.get(key)),
@@ -284,6 +284,15 @@ async function attachHlsStream(src,play,at,id){
  controller.on(Hls.Events.ERROR,(_event,data)=>{if(data?.fatal&&id===loadId){destroyHls();audio.dispatchEvent(new Event('error'))}});
 }
 
+function switchPrimaryAudioElement(next){
+ if(!next||next===audio)return;
+ const outgoing=audio;
+ try{unbindPrimaryAudioEvents(outgoing)}catch{}
+ audio=next;deckB=outgoing;
+ audio.id='audio';deckB.id='audioDeckB';
+ bindPrimaryAudioEvents(audio);
+ audio.volume=lib.volume;
+}
 async function load(play=true,at=0,candidateIndex=0){
  cancelCrossfade();
  const t=cur(), id=++loadId; if(!t)return;
@@ -321,6 +330,13 @@ async function load(play=true,at=0,candidateIndex=0){
   t.activeAttribution=candidate.attribution||candidate.providerId;
  }
  if(!src){audio.pause();audio.removeAttribute('src');return toast('This result does not contain a direct audio stream.')}
+ // Keep a native, unprocessed deck available for streams that the browser will not expose to Web Audio.
+ if(soundEffects.isEnabled()&&!soundEffects.canProcessSource(src)&&soundEffects.isAttached(audio)&&deckB&&!soundEffects.isAttached(deckB)){
+  audio.pause();switchPrimaryAudioElement(deckB);
+ }
+ if(soundEffects.isEnabled()&&soundEffects.canProcessSource(src)){
+  try{soundEffects.attachCurrentAudio(src)}catch(error){console.warn('[Rythm EQ]',error)}
+ }
  lib.pos=at;
  try{
   if(t.isHls)await attachHlsStream(src,play,at,id);
@@ -529,6 +545,9 @@ function finishMixBlendCrossfade(resolved,finishIdx){
  if(blobUrl&&blobUrl!==targetBlob)URL.revokeObjectURL(blobUrl);
  blobUrl=targetBlob||null;
  audio.volume=lib.volume;
+ if(soundEffects.isEnabled()&&soundEffects.canProcessSource(resolved.src)){
+  try{soundEffects.attachCurrentAudio(resolved.src)}catch(error){console.warn('[Rythm EQ]',error)}
+ }
  crossfadeInProgress=false;crossfadeTargetIdx=-1;crossfadeSrc='';crossfadeTargetIsHls=false;
  lib.index=finishIdx;lib.pos=handoffTime;
  const swapped=cur();
@@ -562,6 +581,9 @@ async function startMixBlendCrossfade(fadeSeconds){
   const resolved=await resolveAudioSourceForDeck(nextTrack);
   if(!resolved||resolved.isHls||!crossfadeInProgress||crossfadeTargetIdx!==nextIdx){
    if(resolved?.isBlob)try{URL.revokeObjectURL(resolved.src)}catch{}
+   cancelCrossfade();return;
+  }
+  if(soundEffects.isEnabled()&&soundEffects.isAttached(deckB)&&!soundEffects.canProcessSource(resolved.src)){
    cancelCrossfade();return;
   }
   if(deckBBlobUrl)URL.revokeObjectURL(deckBBlobUrl);
