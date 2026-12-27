@@ -87,10 +87,10 @@ async function load(play=true,at=0,candidateIndex=0){
   ytPlayer=null;ytPlaying=false;
   audio.pause();audio.removeAttribute('src');audio.load();
   document.body.classList.remove('youtube-active');document.body.classList.add('embedded-active');
-  const slot=$('#youtubePlayerSlot');slot.replaceChildren();slot.hidden=false;
+  const slot=$('#youtubePlayerSlot');slot.style.aspectRatio='auto';slot.style.height=(Number(t.embedHeight)||315)+'px';slot.replaceChildren();slot.hidden=false;
   const frame=document.createElement('iframe');
   frame.title=(t.embedProvider||'Official music')+' player';
-  frame.src=t.embedUrl;frame.loading='eager';
+  frame.src=t.embedUrl;frame.loading='eager';frame.style.height=(Number(t.embedHeight)||315)+'px';
   frame.referrerPolicy='strict-origin-when-cross-origin';
   frame.allow='autoplay; encrypted-media; picture-in-picture; web-share';
   frame.allowFullscreen=true;slot.append(frame);
