@@ -10,7 +10,8 @@ async function getYoutubeVisitorId() {
   if (!youtubeVisitorPromise) youtubeVisitorPromise = (async () => {
     try {
       const response = await fetch('https://music.youtube.com/', {
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' }
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' },
+        signal: AbortSignal.timeout(8000)
       });
       if (!response.ok) return '';
       const html = await response.text();
@@ -283,8 +284,10 @@ async function searchYoutubeMusic(query, limit = 18) {
       'Origin': 'https://music.youtube.com',
       'Referer': 'https://music.youtube.com/',
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+      'Accept-Language': 'en-US,en;q=0.9',
       ...(visitorId ? { 'X-Goog-Visitor-Id': visitorId } : {})
     },
+    signal: AbortSignal.timeout(12000),
     body: JSON.stringify({
       context: {
         client: { clientName: 'WEB_REMIX', clientVersion: version, hl: 'en', gl: 'UG' },
