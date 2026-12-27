@@ -467,22 +467,26 @@ const P={
  toggle(){
   if(!cur())return;
   if(cur().source==='apple-musickit'){
-   if(isAppleMusicPlaying())return pauseAppleMusic().catch(()=>toast('Apple Music pause failed.'));
+   if(isAppleMusicPlaying()){cassetteStage?.playSound('stop');return pauseAppleMusic().catch(()=>toast('Apple Music pause failed.'))}
+   cassetteStage?.playSound('play');
    if(activeAppleTrackId===cur().id)return resumeAppleMusic().then(syncAppleProgress).catch(()=>load(true,0));
    return load(true,0);
   }
   if(!hasRythmPlayback(cur()))return toast('No direct audio stream is attached to this item.');
-  if(!audio.paused){cancelCrossfade();return audio.pause()}
+  if(!audio.paused){cassetteStage?.playSound('stop');cancelCrossfade();return audio.pause()}
+  cassetteStage?.playSound('play');
   if(!audio.src||cur().live)return load(true,lib.pos,cur().activeCandidateIndex||0);
   audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'));
  },
  next(auto){
   cancelCrossfade();
+  if(auto!==true)cassetteStage?.playSound('flip');
   if(auto===true&&lib.repeat==='one'){if(cur()?.source==='apple-musickit')return seekAppleMusic(0).then(()=>resumeAppleMusic()).catch(()=>toast('Could not restart this Apple Music track.'));audio.currentTime=0;return audio.play()}
   if(lib.index<lib.queue.length-1)lib.index++;else if(lib.repeat==='all')lib.index=0;else return;load();
  },
  prev(){
   cancelCrossfade();
+  cassetteStage?.playSound('flip');
   if(!cur())return;
   if(cur().source==='apple-musickit'){if(getAppleMusicSnapshot().currentTime>3)return seekAppleMusic(0).catch(()=>toast('Could not seek this Apple Music track.'))}
   else if(audio.currentTime>3&&!cur().live)return audio.currentTime=0;
@@ -501,6 +505,7 @@ cassetteStage=createCassetteStage({
   if(!Number.isInteger(index)||index<0||index>=lib.queue.length)return;
   if(index===lib.index){P.toggle();return}
   const pager=$('#npPager'),keepCassettePage=window.innerWidth<960&&pager&&pager.scrollLeft>pager.clientWidth*.5;
+  cassetteStage?.playSound('flip');
   lib.index=index;
   Promise.resolve(load(true)).finally(()=>{
    if(keepCassettePage&&pager)requestAnimationFrame(()=>pager.scrollTo({left:pager.clientWidth,behavior:'auto'}));
