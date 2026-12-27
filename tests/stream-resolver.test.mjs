@@ -208,3 +208,41 @@ test('rejects a YouTube video with the same title but unrelated artist', async (
   );
   assert.equal(match.accepted, false);
 });
+
+
+test('retries SoundCloud with the canonical artist when the user typed plain text', async () => {
+  let calls = 0;
+  const resolver = new StreamResolver({
+    identityLookup: async () => ({
+      title: 'Moonlight',
+      artist: 'Castlebeat',
+      durationMs: 239000,
+      isrcs: []
+    }),
+    providers: [{
+      id: 'soundcloud',
+      priority: 5,
+      search: async (query, identity) => {
+        calls++;
+        if (!identity.artist) return [];
+        return [{
+          providerId: 'soundcloud',
+          title: 'Moonlight',
+          artist: 'CASTLEBEAT',
+          embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
+          embedProvider: 'SoundCloud',
+          track: {
+            title: 'Moonlight',
+            artist: 'CASTLEBEAT',
+            embedUrl: 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F123',
+            embedProvider: 'SoundCloud'
+          }
+        }];
+      }
+    }]
+  });
+  const result = await resolver.search('Moonlight Castlebeat');
+  assert.equal(calls, 2);
+  assert.equal(result.tracks.length, 1);
+  assert.equal(result.tracks[0].source, 'soundcloud');
+});
