@@ -1,4 +1,4 @@
-const CACHE='rythm-v43-discover-search-downloads';
+const CACHE='rythm-v44-worker-downloads';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
