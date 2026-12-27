@@ -257,7 +257,8 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
 
     const bg = () => {
       const c = getComputedStyle(container).backgroundColor;
-      const valid = c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent' ? c : '#dcdad3';
+      const themeFallback = document.documentElement.dataset.theme === 'light' ? '#e7ecf3' : '#11131b';
+      const valid = c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent' ? c : themeFallback;
       return new THREE.Color(valid).convertSRGBToLinear();
     };
     const col = h => new THREE.Color(h).convertSRGBToLinear();
@@ -1947,7 +1948,9 @@ async function initCassetteArchive(container, queueTracks, initialIndex, onSelec
       cam.position.set(0, .8, Dd);
       cam.lookAt(0, desktopView ? 1.0 : 0, 0);
       cam.updateProjectionMatrix();
-      root.position.set(wide ? (w > 1100 ? 2.4 : 1.6) : 0, 0, 0);
+      // The portfolio's information panel is intentionally omitted in Rythm,
+      // so keep the original cassette stack centred in the available player column.
+      root.position.set(0, 0, 0);
       S.fog.near = Dd + 1; S.fog.far = Dd + 10;
       key.position.set(root.position.x - 5.5, 8.5, 12.0);
       rim.position.set(root.position.x + 7.5, 4.2, -7.5);
