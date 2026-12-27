@@ -194,20 +194,8 @@ export class StreamResolver {
       provider.id || 'Music provider'
     ).then(results => ({ provider, results: Array.isArray(results) ? results : [] })));
 
-    const previewTask = this.previewProvider
-      ? deadline(
-          Promise.resolve().then(() => this.previewProvider.search(providerQuery, requestedIdentity)),
-          this.previewTimeoutMs,
-          'Preview catalogue'
-        ).then(results => ({ results: Array.isArray(results) ? results : [] })).catch(error => {
-          status.push('Preview catalogue unavailable: ' + (error?.message || 'request failed'));
-          return { results: [] };
-        })
-      : Promise.resolve({ results: [] });
-
-    const [settledProviders, previewResult, identity] = await Promise.all([
+    const [settledProviders, identity] = await Promise.all([
       Promise.allSettled(providerTasks),
-      previewTask,
       identityTask
     ]);
 
@@ -276,14 +264,29 @@ export class StreamResolver {
     const variants = groupCandidates(relatedCandidates, canonical, true)
       .slice(0, 20);
 
-    const previews = (previewResult.results || []).map(candidate => {
-      const matchCandidate = candidateForMatching(candidate);
-      matchCandidate.isPreview = candidate.isPreview === true || matchCandidate.isPreview === true;
-      candidate.match = scoreCandidate(canonical, matchCandidate);
-      return candidate;
-    }).filter(candidate => candidate.match.accepted)
-      .sort(compareCandidates)
-      .map(candidate => trackFromCandidate(candidate, canonical, [candidate]));
+    // Only hit the preview catalogue when no exact full-length source
+    // was found. This avoids an unnecessary request on successful searches.
+    let previews = [];
+    if (!tracks.length && this.previewProvider) {
+      try {
+        const previewQuery = [canonical.title, canonical.artist].filter(Boolean).join(' ') || rawQuery;
+        const previewResults = await deadline(
+          this.previewProvider.search(previewQuery, canonical),
+          this.previewTimeoutMs,
+          'Preview catalogue'
+        );
+        previews = (previewResults || []).map(candidate => {
+          const matchCandidate = candidateForMatching(candidate);
+          matchCandidate.isPreview = candidate.isPreview === true || matchCandidate.isPreview === true;
+          candidate.match = scoreCandidate(canonical, matchCandidate);
+          return candidate;
+        }).filter(candidate => candidate.match.accepted)
+          .sort(compareCandidates)
+          .map(candidate => trackFromCandidate(candidate, canonical, [candidate]));
+      } catch (error) {
+        status.push('Preview catalogue unavailable: ' + (error?.message || 'request failed'));
+      }
+    }
 
     if (!tracks.length && !variants.length && previews.length) {
       status.push('No verified full-track option found; only short previews are available');
