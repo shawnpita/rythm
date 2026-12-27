@@ -340,7 +340,7 @@ async function load(play=true,at=0,candidateIndex=0){
  }
  if(!src){audio.pause();audio.removeAttribute('src');return toast('This result does not contain a direct audio stream.')}
  // Keep a native, unprocessed deck available for streams that the browser will not expose to Web Audio.
- if(soundEffects.isEnabled()&&!soundEffects.canProcessSource(src)&&soundEffects.isAttached(audio)&&deckB){
+ if(!soundEffects.canProcessSource(src)&&soundEffects.isAttached(audio)&&deckB){
   audio.pause();
   if(soundEffects.isAttached(deckB))replaceSpareAudioDeck();
   switchPrimaryAudioElement(deckB);
@@ -594,7 +594,7 @@ async function startMixBlendCrossfade(fadeSeconds){
    if(resolved?.isBlob)try{URL.revokeObjectURL(resolved.src)}catch{}
    cancelCrossfade();return;
   }
-  if(soundEffects.isEnabled()&&soundEffects.isAttached(deckB)&&!soundEffects.canProcessSource(resolved.src)){
+  if(soundEffects.isAttached(deckB)&&!soundEffects.canProcessSource(resolved.src)){
    cancelCrossfade();return;
   }
   if(deckBBlobUrl)URL.revokeObjectURL(deckBBlobUrl);
