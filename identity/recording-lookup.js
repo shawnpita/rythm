@@ -18,7 +18,7 @@ function queueMusicBrainzRequest(task) {
 
 function getProxyBase() {
   try {
-    return String(window.RYTHM_CONFIG?.PROXY_BASE_URL || localStorage.getItem('rythm.proxyBaseUrl') || '').trim().replace(/\/$/, '');
+    return String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim().replace(/\/$/, '');
   } catch { return ''; }
 }
 
@@ -57,9 +57,29 @@ export async function lookupRecording(query, { getCache = async () => null, setC
   if (cached?.expiresAt > Date.now() && cached.value) return cached.value;
 
   let recording = null;
-  if (lookupMbid) {
+  let resolvedMbid = lookupMbid;
+  // Rythm's shared Worker may use one private ListenBrainz token for metadata lookup.
+  // No listener username or token is requested from individual users.
+  if (!resolvedMbid && title) {
+    const proxy = getProxyBase();
+    if (proxy) {
+      try {
+        const lookupParams = new URLSearchParams({ recording_name: title });
+        if (artist) lookupParams.set('artist_name', artist);
+        if (album) lookupParams.set('release_name', album);
+        const lookupResponse = await fetch(proxy + '/listenbrainz/lookup?' + lookupParams);
+        if (lookupResponse.ok) {
+          const lookup = await lookupResponse.json();
+          resolvedMbid = lookup.recording_mbid || '';
+        }
+      } catch (error) {
+        console.debug('[Rythm identity] shared ListenBrainz lookup unavailable; falling back to MusicBrainz', error);
+      }
+    }
+  }
+  if (resolvedMbid) {
     const params = new URLSearchParams({ inc: 'url-rels+artist-credits+isrcs+releases', fmt: 'json' });
-    const details = await musicBrainzJson('recording/' + encodeURIComponent(lookupMbid) + '?' + params);
+    const details = await musicBrainzJson('recording/' + encodeURIComponent(resolvedMbid) + '?' + params);
     recording = details;
   } else if (title) {
     const queryParts = artist

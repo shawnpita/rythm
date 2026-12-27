@@ -1,51 +1,114 @@
 let lastMusicBrainzRequest = 0;
-let requestQueue = Promise.resolve();
+let musicBrainzQueue = Promise.resolve();
 
-function corsHeaders(origin, allowedOrigin) {
-  const allow = !allowedOrigin || origin === allowedOrigin ? (origin || '*') : allowedOrigin;
+const DEFAULT_ORIGIN = 'https://shawnpita.github.io';
+
+function makeCors(origin, env) {
+  const allowed = new Set([
+    env.ALLOWED_ORIGIN || DEFAULT_ORIGIN,
+    'http://localhost:4173',
+    'http://localhost:5500',
+    'http://127.0.0.1:5500'
+  ]);
+  const permitted = allowed.has(origin);
   return {
-    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Origin': permitted ? origin : 'null',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Vary': 'Origin'
   };
+}
+function json(data, status, cors, extra = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors, ...extra }
+  });
+}
+function copyCors(response, cors, cacheControl) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(cors)) headers.set(key, value);
+  headers.set('Cache-Control', cacheControl || 'public, max-age=300');
+  return new Response(response.body, { status: response.status, headers });
+}
+function appendAllowed(source, target, keys) {
+  for (const key of keys) {
+    const value = source.searchParams.get(key);
+    if (value !== null) target.searchParams.set(key, value);
+  }
+}
+async function fetchMusicBrainz(url, env) {
+  const run = async () => {
+    const wait = Math.max(0, 1100 - (Date.now() - lastMusicBrainzRequest));
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+    lastMusicBrainzRequest = Date.now();
+    return fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': env.MUSICBRAINZ_USER_AGENT || 'Rythm/1.0 (https://shawnpita.github.io/rythm/)'
+      }
+    });
+  };
+  const result = musicBrainzQueue.then(run);
+  musicBrainzQueue = result.catch(() => {});
+  return result;
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin') || '';
-    const cors = corsHeaders(origin, env.ALLOWED_ORIGIN || 'https://shawnpita.github.io');
+    const cors = makeCors(origin, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (request.method !== 'GET' || url.pathname !== '/musicbrainz') {
-      return new Response('Not found', { status: 404, headers: cors });
-    }
-    const path = url.searchParams.get('path') || '';
-    if (!path.startsWith('/ws/2/recording/')) {
-      return new Response('Only MusicBrainz recording lookups are allowed', { status: 400, headers: cors });
-    }
-    const target = new URL(path, 'https://musicbrainz.org');
-    if (target.origin !== 'https://musicbrainz.org') {
-      return new Response('Invalid target', { status: 400, headers: cors });
+    if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405, cors);
+
+    if (url.pathname === '/health') {
+      return json({
+        musicbrainz: true,
+        jamendo: Boolean(env.JAMENDO_CLIENT_ID),
+        listenbrainz: Boolean(env.LISTENBRAINZ_USER_TOKEN)
+      }, 200, cors, { 'Cache-Control': 'no-store' });
     }
 
-    const run = async () => {
-      const delay = Math.max(0, 1100 - (Date.now() - lastMusicBrainzRequest));
-      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-      lastMusicBrainzRequest = Date.now();
-      return fetch(target, {
+    if (url.pathname === '/jamendo') {
+      if (!env.JAMENDO_CLIENT_ID) return json({ error: 'Jamendo is not configured on the shared Rythm service.' }, 503, cors);
+      const target = new URL('https://api.jamendo.com/v3.0/tracks/');
+      appendAllowed(url, target, [
+        'search','namesearch','id','artist_id','album_id','tags','featured','order','groupby',
+        'limit','audioformat','imagesize','include','format','datebetween','durationbetween'
+      ]);
+      target.searchParams.set('client_id', env.JAMENDO_CLIENT_ID);
+      target.searchParams.set('format', 'json');
+      target.searchParams.set('audioformat', 'mp32');
+      target.searchParams.set('include', target.searchParams.get('include') || 'licenses musicinfo stats');
+      const response = await fetch(target, { headers: { Accept: 'application/json' } });
+      return copyCors(response, cors, 'public, max-age=300');
+    }
+
+    if (url.pathname === '/listenbrainz/lookup') {
+      if (!env.LISTENBRAINZ_USER_TOKEN) return json({ error: 'Shared ListenBrainz metadata lookup is not configured.' }, 503, cors);
+      const target = new URL('https://api.listenbrainz.org/1/metadata/lookup/');
+      appendAllowed(url, target, ['artist_name','recording_name','release_name']);
+      if (!target.searchParams.has('recording_name')) return json({ error: 'recording_name is required.' }, 400, cors);
+      const response = await fetch(target, {
         headers: {
           Accept: 'application/json',
-          'User-Agent': env.MUSICBRAINZ_USER_AGENT || 'Rythm/1.0 (https://shawnpita.github.io/rythm/)'
+          Authorization: 'Token ' + env.LISTENBRAINZ_USER_TOKEN
         }
       });
-    };
-    const responsePromise = requestQueue.then(run);
-    requestQueue = responsePromise.catch(() => {});
-    const response = await responsePromise;
-    const headers = new Headers(response.headers);
-    for (const [key, value] of Object.entries(cors)) headers.set(key, value);
-    headers.set('Cache-Control', 'public, max-age=3600');
-    return new Response(response.body, { status: response.status, headers });
+      return copyCors(response, cors, 'public, max-age=86400');
+    }
+
+    if (url.pathname === '/musicbrainz') {
+      const path = url.searchParams.get('path') || '';
+      if (!path.startsWith('/ws/2/recording/')) {
+        return json({ error: 'Only MusicBrainz recording lookups are allowed.' }, 400, cors);
+      }
+      const target = new URL(path, 'https://musicbrainz.org');
+      if (target.origin !== 'https://musicbrainz.org') return json({ error: 'Invalid MusicBrainz URL.' }, 400, cors);
+      const response = await fetchMusicBrainz(target, env);
+      return copyCors(response, cors, 'public, max-age=86400');
+    }
+
+    return json({ error: 'Not found' }, 404, cors);
   }
 };

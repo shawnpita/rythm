@@ -11,8 +11,6 @@ async function audiusHosts() {
   })();
   return audiusHostPromise;
 }
-const JAMENDO_API = 'https://api.jamendo.com/v3.0';
-const JAMENDO_KEY = 'rythm.jamendoClientId';
 const IA_SEARCH = 'https://archive.org/advancedsearch.php';
 const IA_META = 'https://archive.org/metadata/';
 
@@ -62,15 +60,10 @@ export const audius = {
   search: query => audiusTracks(`/tracks/search?query=${encodeURIComponent(query)}`)
 };
 
-function jamendoClientId() {
-  return (localStorage.getItem(JAMENDO_KEY) || '').trim();
-}
-
 async function jamendoTracks(params = {}) {
-  const clientId = jamendoClientId();
-  if (!clientId) throw new Error('Add your free Jamendo Client ID in Settings to enable this catalogue.');
+  const proxy = String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim().replace(/\/$/, '');
+  if (!proxy) return [];
   const query = new URLSearchParams({
-    client_id: clientId,
     format: 'json',
     limit: '30',
     audioformat: 'mp32',
@@ -78,13 +71,16 @@ async function jamendoTracks(params = {}) {
     include: 'licenses musicinfo stats',
     ...params
   });
-  const response = await getJSON(`${JAMENDO_API}/tracks/?${query}`);
+  // The shared proxy appends its private Jamendo Client ID server-side.
+  const response = await getJSON(`${proxy}/jamendo?${query}`);
   if (response.headers?.status && response.headers.status !== 'success') {
     throw new Error(response.headers.error_message || 'Jamendo did not return results.');
   }
   return (response.results || []).filter(track => track.audio).map(track => ({
     id: `jamendo:${track.id}`,
     source: 'jamendo',
+    attribution: 'Jamendo · Creative Commons',
+    licenseUrl: track.license_ccurl || '',
     title: track.name || 'Untitled track',
     artist: track.artist_name || 'Unknown artist',
     art: track.album_image || track.image || '',
