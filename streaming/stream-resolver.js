@@ -200,8 +200,7 @@ export class StreamResolver {
     const canonicalRetryResults = await Promise.all(settledProviders.map(async settled => {
       if (settled.status !== 'fulfilled') return settled;
       const { provider, results = [] } = settled.value;
-      if (results.length || requestedIdentity.artist || !canonical.artist || !canonical.title ||
-          false) return settled;
+      if (results.length || requestedIdentity.artist || !canonical.artist || !canonical.title) return settled;
       try {
         const canonicalQuery = [canonical.artist, canonical.title].filter(Boolean).join(' ');
         const retried = await deadline(
