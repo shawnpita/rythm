@@ -1,4 +1,4 @@
-const CACHE='rythm-v18-musicbrainz-fallback';
+const CACHE='rythm-v19-preview-identity';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
