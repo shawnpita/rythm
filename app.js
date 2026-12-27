@@ -1,4 +1,4 @@
-import {audius,jamendo,archiveMusic,stations,appleSearch,musicBrainzSearch} from './providers.js';
+import {audius,jamendo,archiveMusic,stations,appleSearch,musicBrainzSearch,listenBrainzRecent} from './providers.js';
 import {createAudioEffects} from './audio-effects.js';
 const $=s=>document.querySelector(s), audio=$('#audio'), view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
@@ -33,40 +33,70 @@ const P={
  mute(){audio.muted=!audio.muted;paint()},
  like(t=cur()){if(!t)return;const i=lib.likes.findIndex(x=>x.id===t.id);i<0?lib.likes.unshift(t):lib.likes.splice(i,1);save();paint();toast(i<0?'Added to Liked songs':'Removed from Liked songs')},
  queue(){$('#queue').hidden=!$('#queue').hidden;paint()},equalizer(){$('#eqDialog').showModal();soundEffects.refresh()}};
+function expandPlayer(){if(!cur())return toast('Choose a track first');$('#miniPlayer').hidden=true;$('#nowPlaying').hidden=false;$('.np-scroll').scrollTop=0}
+function minimisePlayer(){$('#nowPlaying').hidden=true;$('#miniPlayer').hidden=false}
 function paint(){
  const t=cur();
- if(t){$('#meta').innerHTML=`<strong>${esc(t.title)}</strong><span>${t.live?'● LIVE, ':''}${esc(t.artist)}</span>`;$('#art').style.backgroundImage=t.art?`url("${encodeURI(t.art)}")`:'';$('#seek').disabled=!!t.live}
- $('#pp').textContent=audio.paused?'▶':'⏸';
- $('[data-p=shuffle]').classList.toggle('on',lib.shuffle);$('[data-p=repeat]').textContent='Repeat: '+lib.repeat;
- $('[data-p=mute]').classList.toggle('on',audio.muted);$('[data-p=like]').textContent=lib.likes.some(x=>x.id===t?.id)?'Liked':'Like';
+ if(t){
+  $('#meta').innerHTML='<strong>'+esc(t.title)+'</strong><span>'+(t.live?'● LIVE, ':'')+esc(t.artist)+'</span>';
+  $('#art').style.backgroundImage=t.art?'url("'+encodeURI(t.art)+'")':'';
+  $('#npArt').style.backgroundImage=t.art?'url("'+encodeURI(t.art)+'")':'';
+  $('#npTitle').textContent=t.title||'Unknown title';
+  $('#npArtist').textContent=[t.artist,t.album].filter(Boolean).join(' · ')||'Unknown artist';
+  $('#npSource').textContent=({audius:'AUDIUS',jamendo:'JAMENDO',archive:'INTERNET ARCHIVE',radio:'LIVE RADIO',local:'ON THIS DEVICE',listenbrainz:'LISTENBRAINZ'}[t.source]||'RYTHM PLAYER');
+  $('#seek').disabled=!!t.live;$('#npSeek').disabled=!!t.live;
+ }else{
+  $('#npTitle').textContent='Nothing playing';$('#npArtist').textContent='Choose a song to get started';
+  $('#npSource').textContent='RYTHM PLAYER';$('#npArt').style.backgroundImage='';
+ }
+ const playing=audio.paused?'▶':'Ⅱ';$('#pp').textContent=playing;$('#npPlay').textContent=playing;
+ document.querySelectorAll('[data-p=shuffle]').forEach(b=>b.classList.toggle('on',lib.shuffle));
+ document.querySelectorAll('[data-p=repeat]').forEach(b=>{b.textContent=lib.repeat==='off'?'↻':lib.repeat==='one'?'↻¹':'↻∞';b.classList.toggle('on',lib.repeat!=='off')});
+ document.querySelectorAll('[data-p=mute]').forEach(b=>b.classList.toggle('on',audio.muted));
+ document.querySelectorAll('[data-p=like]').forEach(b=>{const liked=lib.likes.some(x=>x.id===t?.id);b.textContent=b.closest('.np-tools')?(liked?'♥ Like':'♡ Like'):(liked?'♥':'♡');b.classList.toggle('on',liked)});
  document.querySelectorAll('[data-id]').forEach(e=>e.classList.toggle('on',e.dataset.id===t?.id));
- if(!$('#queue').hidden)$('#queue').innerHTML='<h2>Queue</h2><button data-q="clear">Clear queue</button>'+lib.queue.map((x,i)=>`<div class="row ${i===lib.index?'on':''}"><div data-q="${i}"><strong>${esc(x.title)}</strong><span>${esc(x.artist)}</span></div><button data-r="${i}">Remove</button></div>`).join('')}
-
-function rows(list,pl){const l=lists.push({list,pl})-1;return list.length?list.map((t,i)=>`<div class="row" data-id="${esc(t.id)}" data-l="${l}" data-i="${i}">${t.art?`<img src="${esc(t.art)}" alt="" loading="lazy">`:'<div class="cover-fallback" aria-hidden="true">♫</div>'}<div data-a="${t.source==='metadata'?'open':'play'}" role="button" tabindex="0"><strong>${esc(t.title)}</strong><span>${esc(t.artist)}${t.duration?', '+clock(t.duration):''}</span></div>
-<button data-a="like">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>${t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':''}${pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':''}<span class="source-tag">${({audius:'Audius',jamendo:'Jamendo',archive:'Internet Archive',radio:'Live radio',local:'On this device'})[t.source]||'Music'}</span>${t.page?`<a class="note" href="${esc(/^https?:/.test(t.page)?t.page:'#')}" target="_blank" rel="noopener">Open source ↗</a>`:''}</div>`).join(''):'<p class="note">Nothing here yet.</p>'}
+ if(!$('#queue').hidden)$('#queue').innerHTML='<h2>Queue</h2><button data-q="clear">Clear queue</button>'+lib.queue.map((x,i)=>'<div class="row '+(i===lib.index?'on':'')+'"><div data-q="'+i+'"><strong>'+esc(x.title)+'</strong><span>'+esc(x.artist)+'</span></div><button data-r="'+i+'">Remove</button></div>').join('');
+}
+function rows(list,pl){
+ const l=lists.push({list,pl})-1;
+ return list.length?list.map((t,i)=>{
+  const action=t.source==='listenbrainz'?'resolve':(['metadata','apple-preview'].includes(t.source)?'open':'play');
+  const source=({audius:'Audius',jamendo:'Jamendo',archive:'Internet Archive',radio:'Live radio',local:'On this device','apple-preview':'Apple Music preview only',metadata:'MusicBrainz reference',listenbrainz:'ListenBrainz history'})[t.source]||'Music';
+  const canPlay=['audius','jamendo','archive','radio','local'].includes(t.source);
+  const actions=canPlay?'<button data-a="like">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
+  return '<div class="row" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<img src="'+esc(t.art)+'" alt="" loading="lazy">':'<div class="cover-fallback" aria-hidden="true">♫</div>')+'<div data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.duration?', '+clock(t.duration):'')+'</span></div>'+(t.source==='listenbrainz'?'<span class="source-tag">Find a full playable match</span>':'')+actions+(t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':'')+'<span class="source-tag">'+source+'</span>'+(t.page?'<a class="note" href="'+esc(/^https?:/.test(t.page)?t.page:'#')+'" target="_blank" rel="noopener">Open source ↗</a>':'')+'</div>';
+ }).join(''):'<p class="note">Nothing here yet.</p>';
+}
 async function searchEverywhere(query){
  const providers=[
   ['Audius',()=>audius.search(query)],
   ['Jamendo',()=>jamendo.search(query)],
-  ['Internet Archive',()=>archiveMusic.search(query)],['Apple previews',()=>appleSearch(query)],['MusicBrainz',()=>musicBrainzSearch(query)]
+  ['Internet Archive',()=>archiveMusic.search(query)],
+  ['Apple Music references',()=>appleSearch(query)],
+  ['MusicBrainz references',()=>musicBrainzSearch(query)]
  ];
+ const playableSources=new Set(['audius','jamendo','archive']);
  const results=await Promise.allSettled(providers.map(([,run])=>run()));
- const tracks=[],status=[];
+ const tracks=[],references=[],status=[];
  results.forEach((result,i)=>{
   if(result.status==='fulfilled'){
-   tracks.push(...result.value);
-   status.push(`${providers[i][0]}: ${result.value.length} results`);
-  }else status.push(`${providers[i][0]}: ${result.reason?.message||'unavailable'}`);
+   const returned=Array.isArray(result.value)?result.value:[];
+   const playable=returned.filter(t=>playableSources.has(t.source)&&typeof t.url==='string'&&t.url.trim());
+   const refs=returned.filter(t=>!playableSources.has(t.source)||!t.url);
+   tracks.push(...playable);references.push(...refs);
+   status.push(providers[i][0]+': '+playable.length+' full-track streams'+(refs.length?', '+refs.length+' references/previews only':''));
+  }else status.push(providers[i][0]+': '+(result.reason?.message||'unavailable'));
  });
- return {tracks,status};
+ return {tracks,references,status};
 }
 let renderId=0;
 async function fill(sel,fn){const id=renderId,el=$(sel);el.innerHTML='<p class="note">Loading…</p>';try{const data=await fn();if(id===renderId){el.innerHTML=rows(data);paint()}}catch(e){if(id===renderId)el.innerHTML=`<p class="note">${esc(navigator.onLine?e.message:'You are offline')}. Try again shortly.</p>`}}
 function render(){
  renderId++;lists=[];const [page,arg]=(location.hash.slice(1)||'home').split('/');
+ const listenBrainzUser=(localStorage.getItem('rythm.listenbrainzUser')||'').trim();
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
  if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1>Your audio is ready to import</h1><p class="home-copy">Shared audio files are saved locally on this device and are never uploaded.</p><button data-share-import>Import shared audio</button> <a href="#library">Open library</a><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')})}else if(page==='search'){
-  view.innerHTML='<h1>Search all music</h1><p class="note">Search Audius, Jamendo and licensed Internet Archive recordings together.</p><form class="bar"><input name="q" placeholder="Song, artist or genre" required><button>Search all</button></form><div id="sourceStatus" class="provider-status"></div><div id="externalLinks" class="provider-status"></div><div id="res"></div>';
+  view.innerHTML='<h1>Search full tracks</h1><p class="note">Search full-length streams from Audius, Jamendo and appropriately licensed Internet Archive recordings. Catalogue references and short previews are kept separate.</p><form class="bar"><input name="q" placeholder="Song, artist or genre" required><button>Search music</button></form><div id="sourceStatus" class="provider-status"></div><div id="externalLinks" class="provider-status"></div><div id="res"></div>';
   view.querySelector('form').onsubmit=async e=>{
    e.preventDefault();const query=e.target.q.value.trim();if(!query)return;
    const id=++renderId;lists=[];$('#res').innerHTML='<p class="note">Searching music catalogues…</p>';
@@ -74,22 +104,29 @@ function render(){
    const result=await searchEverywhere(query);if(id!==renderId)return;
    $('#sourceStatus').innerHTML=result.status.map(x=>`<span>${esc(x)}</span>`).join(' · ');
    const encoded=encodeURIComponent(query);$('#externalLinks').innerHTML=`Also search official catalogues: <a href="https://www.youtube.com/results?search_query=${encoded}" target="_blank" rel="noopener">YouTube</a> · <a href="https://open.spotify.com/search/${encoded}" target="_blank" rel="noopener">Spotify</a> · <a href="https://soundcloud.com/search/sounds?q=${encoded}" target="_blank" rel="noopener">SoundCloud</a>`;
-   if(!result.tracks.length){$('#res').innerHTML='<p class="note">No playable tracks were returned. Check Settings for the Jamendo Client ID or try another search.</p>';return}
-   $('#res').innerHTML=rows(result.tracks);paint();
+   $('#res').innerHTML=result.tracks.length?rows(result.tracks):'<p class="note">No full playable version was found in the connected catalogues. Try another spelling, artist name, or provider. Preview and metadata-only results are not treated as playable tracks.</p>';
+   if(result.references.length)$('#res').insertAdjacentHTML('beforeend','<section class="reference-results"><h2>Catalogue references — not full streams</h2><p class="note">These entries help identify the recording, but Rythm cannot play them as a complete song from this source.</p>'+rows(result.references)+'</section>');
+   paint();
   };
  }
  else if(page==='radio'){view.innerHTML=`<h1>Live radio</h1><form class="bar"><input name="name" placeholder="Station name"><input name="tag" placeholder="Genre or tag"><select name="country" aria-label="Country"><option value="">All countries</option>${['UG','KE','TZ','RW','NG','GH','ZA','US','GB','FR','DE','BR','IN','JP'].map(c=>`<option value="${c}">${new Intl.DisplayNames('en',{type:'region'}).of(c)}</option>`).join('')}</select><button>Find stations</button></form><div id="res"></div>`;
   const f=view.querySelector('form'),go=()=>fill('#res',()=>stations(Object.fromEntries(new FormData(f))));f.onsubmit=e=>{e.preventDefault();renderId++;lists=[];go()};go()}
  else if(page==='settings'){
   const current=localStorage.getItem('rythm.jamendoClientId')||'';
-  view.innerHTML=`<h1>Music providers</h1><p class="note">Rythm combines independent catalogues. Provider access stays optional and your settings are stored in this browser.</p><section class="settings-card"><h2>Jamendo</h2><p>Connect Jamendo's free read API to add its Creative Commons music catalogue and weekly popularity charts. Create your own client ID in the <a href="https://devportal.jamendo.com/" target="_blank" rel="noopener">Jamendo Developer Portal ↗</a>.</p><form id="jamendoConfig" class="bar"><input name="clientId" value="${esc(current)}" placeholder="Jamendo Client ID" autocomplete="off"><button>Save client ID</button><button type="button" id="clearJamendo">Remove</button></form><p class="note">Use your own registered client ID and do not share it. The ID is stored in this browser and sent only to Jamendo's API. Jamendo's free API terms are for non-commercial use; commercial distribution needs a separate agreement. Downloads are shown only when the track's <code>audiodownload_allowed</code> flag permits them.</p></section><section class="settings-card"><h2>Other catalogues</h2><p><strong>Audius</strong> — free on-demand streaming and discovery.</p><p><strong>Internet Archive</strong> — recordings with explicit public-domain or CC BY / CC BY-SA item licences.</p><p><strong>Radio Browser</strong> — live internet radio stations.</p><p class="note">Spotify and YouTube do not provide a general-purpose API for extracting full songs into a third-party audio player. Use their official apps/players for catalogue tracks that are not licensed for Rythm.</p></section>`;
+  const lbUser=localStorage.getItem('rythm.listenbrainzUser')||'';
+  view.innerHTML=`<h1>Music providers</h1><p class="note">Rythm uses independent catalogues for complete streams and separate metadata services for discovery. Provider settings stay in this browser.</p>
+  <section class="settings-card"><h2>Jamendo</h2><p>Connect Jamendo's free read API to add its Creative Commons music catalogue and weekly popularity charts. Create your own client ID in the <a href="https://devportal.jamendo.com/" target="_blank" rel="noopener">Jamendo Developer Portal ↗</a>.</p><form id="jamendoConfig" class="bar"><input name="clientId" value="${esc(current)}" placeholder="Jamendo Client ID" autocomplete="off"><button>Save client ID</button><button type="button" id="clearJamendo">Remove</button></form><p class="note">Use your own registered client ID. It is stored in this browser and sent only to Jamendo's API. Jamendo's free API terms are for non-commercial use; commercial distribution needs a separate agreement. Downloads are shown only when the track's <code>audiodownload_allowed</code> flag permits them.</p></section>
+  <section class="settings-card"><h2>ListenBrainz discovery</h2><p>Connect a public ListenBrainz username to show your recent listening history on Home. ListenBrainz supplies track and artist metadata, not the audio file. Use <strong>Find a full playable match</strong> on a history item to search Rythm's streaming catalogues.</p><form id="listenBrainzConfig" class="bar"><input name="username" value="${esc(lbUser)}" placeholder="Public ListenBrainz username" autocomplete="off"><button>Save username</button><button type="button" id="clearListenBrainz">Remove</button></form><p class="note">Only public recent listens are read. No ListenBrainz password or API token is requested.</p></section>
+  <section class="settings-card"><h2>Other catalogues</h2><p><strong>Audius</strong> — public full-track streaming for tracks made streamable by their artists.</p><p><strong>Internet Archive</strong> — audio files are included only when item metadata provides an explicit public-domain or CC BY / CC BY-SA licence.</p><p><strong>Radio Browser</strong> — live internet radio stations.</p><p><strong>Apple Music and MusicBrainz</strong> — catalogue references or short previews, not guaranteed complete streams in Rythm.</p><p class="note">ListenBrainz, MusicBrainz and other metadata directories do not grant audio-streaming rights. Spotify and YouTube catalogue tracks should be played through their official players unless a track is separately licensed for Rythm.</p></section>`;
   $('#jamendoConfig').onsubmit=e=>{e.preventDefault();const value=e.target.clientId.value.trim();if(!value){toast('Enter a Jamendo Client ID');return}localStorage.setItem('rythm.jamendoClientId',value);toast('Jamendo connected. Open Search or Home to load its catalogue.')};
   $('#clearJamendo').onclick=()=>{localStorage.removeItem('rythm.jamendoClientId');render();toast('Jamendo client ID removed')};
+  $('#listenBrainzConfig').onsubmit=e=>{e.preventDefault();const value=e.target.username.value.trim();if(!value){toast('Enter a public ListenBrainz username');return}localStorage.setItem('rythm.listenbrainzUser',value);render();toast('ListenBrainz discovery connected')};
+  $('#clearListenBrainz').onclick=()=>{localStorage.removeItem('rythm.listenbrainzUser');render();toast('ListenBrainz disconnected')};
  }
  else if(page==='library'){view.innerHTML=`<h1>Your library</h1><div class="bar"><button data-a="new">New playlist</button><label><button data-a="import">Add music files</button></label><button data-a="backup">Export backup</button><button data-a="restore">Restore backup</button></div><div class="bar">${lib.playlists.map(p=>`<a href="#pl/${p.id}"><button>${esc(p.name)} (${p.tracks.length})</button></a>`).join('')}</div><h2>Liked songs and stations</h2>${rows(lib.likes)}<h2>Local music</h2>${rows(lib.local)}<h2>Recently played</h2>${rows(lib.recent)}`}
  else if(page==='pl'){const p=lib.playlists.find(p=>p.id===arg);if(!p)return location.hash='library';
   view.innerHTML=`<h1>${esc(p.name)}</h1><p class="note">${p.tracks.length} tracks, ${clock(p.tracks.reduce((n,t)=>n+(t.duration||0),0))}</p><div class="bar"><button data-a="all">Play all</button><button data-a="mix">Shuffle play</button><button data-a="rename">Rename</button><button data-a="delete">Delete playlist</button></div>${rows(p.tracks,p)}`}
- else{view.innerHTML=`<section class="home-intro"><div><p class="eyebrow">YOUR SOUND, YOUR WAY</p><h1>What are we listening to?</h1><p class="home-copy">Find a new favourite, return to a familiar mood, or let the next track surprise you.</p><div class="bar"><button data-nav="search">Explore all music</button><button data-nav="radio">Play live radio</button></div></div><div class="home-feature"><span class="eyebrow">START HERE</span><h2>Something for the moment.</h2><p>Discover independent music and recordings you can actually play.</p><button data-nav="search">Find your sound ↗</button></div></section><section class="mood-row"><h2>Pick a mood</h2><div class="mood-grid">${[['Dreamy','Chill'],['Late night','R&B/Soul'],['High energy','Electronic'],['Feel good','Pop'],['Focus','Lo-Fi'],['Guitars','Rock']].map(([n,g])=>`<button data-mood="${g}">${n}<span>${g}</span></button>`).join('')}</div></section>${lib.recent.length?'<h2>Pick up where you left off</h2>'+rows(lib.recent.slice(0,6)):''}<section class="home-shelf"><div class="shelf-heading"><h2>Trending on Audius</h2><a href="#search">Find more</a></div><div id="audiusResults"></div></section><section class="home-shelf"><div class="shelf-heading"><h2>Popular on Jamendo this week</h2><a href="#settings">Provider setup</a></div><div id="jamendoResults"></div></section><section class="home-shelf"><div class="shelf-heading"><h2>Open-licensed archive picks</h2><a href="#search">Search all catalogues</a></div><div id="archiveResults"></div></section>`;view.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{location.hash='search';setTimeout(()=>{const input=view.querySelector('input[name=q]');if(input){input.value=b.dataset.mood;view.querySelector('form')?.requestSubmit()}},0)});fill('#audiusResults',()=>audius.trending());fill('#jamendoResults',()=>jamendo.popular());fill('#archiveResults',()=>archiveMusic.popular())}
+ else{view.innerHTML=`<section class="home-intro"><div><p class="eyebrow">YOUR SOUND, YOUR WAY</p><h1>What are we listening to?</h1><p class="home-copy">Find a new favourite, return to a familiar mood, or let the next track surprise you.</p><div class="bar"><button data-nav="search">Explore all music</button><button data-nav="radio">Play live radio</button></div></div><div class="home-feature"><span class="eyebrow">START HERE</span><h2>Something for the moment.</h2><p>Discover independent music and recordings you can actually play.</p><button data-nav="search">Find your sound ↗</button></div></section><section class="mood-row"><h2>Pick a mood</h2><div class="mood-grid">${[['Dreamy','Chill'],['Late night','R&B/Soul'],['High energy','Electronic'],['Feel good','Pop'],['Focus','Lo-Fi'],['Guitars','Rock']].map(([n,g])=>`<button data-mood="${g}">${n}<span>${g}</span></button>`).join('')}</div></section>${listenBrainzUser?'<section class="home-shelf"><div class="shelf-heading"><h2>Your ListenBrainz history</h2><a href="#settings">Manage</a></div><div id="listenBrainzResults"></div></section>':''}${lib.recent.length?'<h2>Pick up where you left off</h2>'+rows(lib.recent.slice(0,6)):''}<section class="home-shelf"><div class="shelf-heading"><h2>Trending on Audius</h2><a href="#search">Find more</a></div><div id="audiusResults"></div></section><section class="home-shelf"><div class="shelf-heading"><h2>Popular on Jamendo this week</h2><a href="#settings">Provider setup</a></div><div id="jamendoResults"></div></section><section class="home-shelf"><div class="shelf-heading"><h2>Open-licensed archive picks</h2><a href="#search">Search all catalogues</a></div><div id="archiveResults"></div></section>`;view.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{location.hash='search';setTimeout(()=>{const input=view.querySelector('input[name=q]');if(input){input.value=b.dataset.mood;view.querySelector('form')?.requestSubmit()}},0)});fill('#audiusResults',()=>audius.trending());fill('#jamendoResults',()=>jamendo.popular());fill('#archiveResults',()=>archiveMusic.popular());if(listenBrainzUser)fill('#listenBrainzResults',()=>listenBrainzRecent(listenBrainzUser,12))}
  view.insertAdjacentHTML('beforeend','<div class="app-credit" role="contentinfo"><span>From <strong>SP-Flow</strong></span><span>Designed by <strong>shawnpita</strong></span></div>');
  paint()}
 function newList(){const name=prompt('Playlist name')?.trim();if(!name)return;const p={id:Date.now().toString(36),name,tracks:[]};lib.playlists.push(p);save();return p}
@@ -131,7 +168,7 @@ view.onclick=async e=>{
  if(e.target.closest('[data-share-import]'))return importShared();
  const g=e.target.closest('[data-g]');if(g){if(!$('#audiusResults'))return;renderId++;return fill('#audiusResults',()=>audius.trending(g.dataset.g))}
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,row=b.closest('[data-i]'),p=lib.playlists.find(p=>location.hash==='#pl/'+p.id);
- if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];if(a==='open'){if(t.page)window.open(t.page,'_blank','noopener');else toast('No official source link was returned');return}if(a==='edit'){editLocalTrack(t);return}
+ if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];if(a==='open'){if(t.page)window.open(t.page,'_blank','noopener');else toast('No official source link was returned');return}if(a==='resolve'){const query=[t.title,t.artist].filter(Boolean).join(' ');location.hash='search';setTimeout(()=>{const form=view.querySelector('form');if(form?.elements?.q){form.elements.q.value=query;form.requestSubmit()}},80);return}if(a==='edit'){editLocalTrack(t);return}
   if(a==='play')return playList(list,i);if(a==='like')return P.like(t);if(a==='add')return choose(t);
   if(a==='queue'){lib.queue.push(t);lib.original?.push(t);save();paint();return toast('Added to queue')}
   if(a==='dl'){toast('Starting download');try{const r=await fetch(t.download);if(!r.ok)throw 0;const blob=await r.blob(),ext=fileExtension(blob,'mp3');await saveFile(blob,`${t.artist} - ${t.title}.${ext}`.replace(/[\\/:*?"<>|]/g,'_'))}catch{toast('Download failed. The provider may block browser downloads.')}return}
@@ -147,80 +184,51 @@ view.onclick=async e=>{
  else if(a==='rename'){const n=prompt('New name',p.name)?.trim();if(n)p.name=n}
  else if(a==='delete'){if(!confirm('Delete this playlist?'))return;lib.playlists=lib.playlists.filter(x=>x!==p)}
  save();render()};
-$('#player').onclick=e=>{const p=e.target.closest('[data-p]');if(p)P[p.dataset.p]();if(e.target.id==='art')$('#player').classList.toggle('full')};
+$('#player').onclick=e=>{const p=e.target.closest('[data-p]');if(p&&P[p.dataset.p])P[p.dataset.p]();if(e.target.closest('[data-player-expand]')||e.target.id==='art')expandPlayer();if(e.target.closest('[data-player-minimise]')||e.target.closest('[data-player-close]'))minimisePlayer();if(e.target.closest('[data-player-lyrics]')){const content=$('#lyricsContent'),button=e.target.closest('[data-player-lyrics]');content.hidden=!content.hidden;button.setAttribute('aria-expanded',String(!content.hidden));$('#lyricsToggle').textContent=content.hidden?'⌄':'⌃'}};
 $('#queue').onclick=e=>{const q=e.target.closest('[data-q]')?.dataset.q,r=e.target.dataset.r;
  if(q==='clear'){lib.queue=cur()?[cur()]:[];lib.index=0;lib.original=null}else if(q!==undefined){lib.index=+q;return load()}
  else if(r!==undefined){const i=+r,was=i===lib.index;lib.queue.splice(i,1);if(i<lib.index)lib.index--;lib.index=Math.min(lib.index,Math.max(0,lib.queue.length-1));if(was){cur()?load(!audio.paused):audio.removeAttribute('src')}}save();paint()};
-$('#seek').oninput=e=>{if(isFinite(audio.duration))audio.currentTime=e.target.value/1000*audio.duration};
+$('#seek').oninput=$('#npSeek').oninput=e=>{if(isFinite(audio.duration))audio.currentTime=e.target.value/1000*audio.duration};
 $('#vol').oninput=e=>{audio.volume=lib.volume=+e.target.value;save()};
 let saved=0;
-audio.ontimeupdate=()=>{$('#now').textContent=clock(audio.currentTime);$('#dur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
+audio.ontimeupdate=()=>{$('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);$('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);$('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;lib.pos=audio.currentTime;if(Date.now()-saved>5000){saved=Date.now();save()}};
 audio.onplay=audio.onpause=paint;audio.onended=()=>P.next(true);
 audio.onerror=()=>audio.getAttribute('src')&&toast(cur()?.live?'This station is not responding. Try another.':'This track could not be played.');
 if('mediaSession'in navigator)for(const [k,f] of [['play',P.toggle],['pause',()=>audio.pause()],['nexttrack',()=>P.next()],['previoustrack',P.prev]]){try{navigator.mediaSession.setActionHandler(k,f)}catch{}}
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='Enter'&&e.target.matches('[role=button]'))e.target.click();else if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();P.toggle()}else if(e.shiftKey&&e.key==='ArrowRight')P.next();else if(e.shiftKey&&e.key==='ArrowLeft')P.prev()});
-let deferredInstallPrompt = null;
-const installButton = $('#install');
-const installHelpDialog = $('#installHelp');
+let deferredInstallPrompt=null;
+const installButton=$('#install'),installDock=$('#installDock'),installHelpDialog=$('#installHelp');
 function showInstallInstructions(){
- const ua = navigator.userAgent || '';
- const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+ const ua=navigator.userAgent||'';
+ const ios=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  let steps;
- if(ios){
-  steps = '<p>On iPhone or iPad, open Rythm in <strong>Safari</strong>, then:</p><ol><li>Tap the <strong>Share</strong> button.</li><li>Scroll down and choose <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong> to finish.</li></ol><p class="eq-note">Some in-app browsers do not offer this option. Open this page directly in Safari.</p>';
- }else if(/Android/i.test(ua)){
-  steps = '<p>On Android, open Rythm in <strong>Chrome</strong>, then:</p><ol><li>Tap the three-dot menu in the top corner.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li><li>Confirm <strong>Install</strong> or <strong>Add</strong>.</li></ol><p class="eq-note">If the option is missing, open this page in Chrome rather than inside WhatsApp or another app.</p>';
- }else if(/Edg\//i.test(ua)){
-  steps = '<p>In Microsoft Edge:</p><ol><li>Open the browser menu.</li><li>Choose <strong>Apps</strong>, then <strong>Install this site as an app</strong>.</li><li>Confirm the installation.</li></ol>';
- }else if(/Chrome|Chromium|CriOS/i.test(ua)){
-  steps = '<p>In Chrome:</p><ol><li>Open the browser menu or the install icon in the address bar.</li><li>Choose <strong>Install Rythm</strong> or <strong>Install page as app</strong>.</li><li>Confirm the installation.</li></ol>';
- }else if(/Safari/i.test(ua)){
-  steps = '<p>In Safari on macOS, use <strong>File → Add to Dock</strong> where available. On iPhone or iPad, use <strong>Share → Add to Home Screen</strong>.</p>';
- }else{
-  steps = '<p>Open this page in a browser that supports web app installation. Look in the browser menu or address bar for <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</p><p class="eq-note">Chrome, Edge and Safari on supported Apple devices provide installation options.</p>';
- }
- $('#installInstructions').innerHTML = steps;
- if(!installHelpDialog.open)installHelpDialog.showModal();
+ if(ios)steps='<p>On iPhone or iPad, open Rythm in <strong>Safari</strong>, then:</p><ol><li>Tap the <strong>Share</strong> button.</li><li>Scroll down and choose <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong> to finish.</li></ol><p class="eq-note">Some in-app browsers do not offer this option. Open this page directly in Safari.</p>';
+ else if(/Android/i.test(ua))steps='<p>On Android, open Rythm in <strong>Chrome</strong>, then:</p><ol><li>Tap the three-dot menu in the top corner.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li><li>Confirm <strong>Install</strong> or <strong>Add</strong>.</li></ol>';
+ else if(/Edg/i.test(ua))steps='<p>In Microsoft Edge, open the browser menu, choose <strong>Apps</strong>, then <strong>Install this site as an app</strong>.</p>';
+ else if(/Chrome|Chromium|CriOS/i.test(ua))steps='<p>In Chrome, use the browser menu or address-bar install icon, choose <strong>Install Rythm</strong>, and confirm.</p>';
+ else if(/Safari/i.test(ua))steps='<p>In Safari on macOS, use <strong>File → Add to Dock</strong> where available. On iPhone or iPad, use <strong>Share → Add to Home Screen</strong>.</p>';
+ else steps='<p>Open this page in a browser that supports web app installation. Look in its menu or address bar for <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</p>';
+ $('#installInstructions').innerHTML=steps;if(!installHelpDialog.open)installHelpDialog.showModal();
 }
-installButton.addEventListener('click', async () => {
+function markInstalled(){try{localStorage.setItem('rythm.installed.v1','1')}catch{}installDock.hidden=true;installButton.disabled=true}
+function syncInstallState(){
+ const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ let stored=false;try{stored=localStorage.getItem('rythm.installed.v1')==='1'}catch{}
+ if(standalone||stored){markInstalled();return}
+ installDock.hidden=false;installButton.disabled=false;installButton.textContent='Install app';
+}
+installButton.addEventListener('click',async()=>{
  if(deferredInstallPrompt){
-  const promptEvent = deferredInstallPrompt;
-  deferredInstallPrompt = null;
-  try{
-   await promptEvent.prompt();
-   const choice = await promptEvent.userChoice;
-   if(choice?.outcome === 'accepted'){
-    installButton.textContent = 'Installing…';
-    toast('Rythm installation accepted');
-   }else{
-    installButton.textContent = 'Install app';
-    toast('Installation dismissed. You can try again from the browser menu.');
-   }
-  }catch{
-   installButton.textContent = 'Install app';
-   showInstallInstructions();
-  }
-  return;
+  const promptEvent=deferredInstallPrompt;deferredInstallPrompt=null;
+  try{await promptEvent.prompt();const choice=await promptEvent.userChoice;if(choice?.outcome==='accepted'){installButton.textContent='Installing…';toast('Rythm installation accepted')}else{installButton.textContent='Install app';toast('Installation dismissed. You can try again from the browser menu.')}}
+  catch{showInstallInstructions()}return;
  }
  showInstallInstructions();
 });
-addEventListener('beforeinstallprompt', event => {
- event.preventDefault();
- deferredInstallPrompt = event;
- installButton.disabled = false;
- installButton.textContent = 'Install app';
-});
-addEventListener('appinstalled', () => {
- deferredInstallPrompt = null;
- installButton.textContent = 'Installed';
- installButton.disabled = true;
- toast('Rythm is installed on this device');
-});
-const runningInstalled = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-if(runningInstalled){
- installButton.textContent = 'Installed';
- installButton.disabled = true;
-}
+addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstallPrompt=event;installDock.hidden=false;installButton.disabled=false;installButton.textContent='Install app'});
+addEventListener('appinstalled',()=>{deferredInstallPrompt=null;markInstalled();toast('Rythm is installed on this device')});
+syncInstallState();
+if(typeof navigator.getInstalledRelatedApps==='function')navigator.getInstalledRelatedApps().then(apps=>{if(apps?.length)markInstalled()}).catch(()=>{});
 if('serviceWorker' in navigator){
  let refreshing=false;
  navigator.serviceWorker.addEventListener('controllerchange',()=>{

@@ -61,3 +61,48 @@ nav{border-right:1px solid #ffffff0c}nav b{color:#f4d8ff}nav a.on{background:lin
 .install-help .install-instructions{font-size:14px;line-height:1.7;color:var(--text)}
 .install-instructions ol{padding-left:22px}.install-instructions li{margin:8px 0}.install-instructions strong{color:#edbdff}
 @media(max-width:760px){nav .install-action{margin:0 0 0 4px;padding:9px 10px;white-space:nowrap;flex:none;font-size:11px}}
+
+
+/* App shell layout and install action */
+body{height:100dvh;min-height:0;overflow:hidden;grid-template-columns:200px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"nav workspace" "nav play"}
+nav{grid-area:nav;min-width:0;min-height:0}
+#workspace{grid-area:workspace;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+main#view{grid-area:unset;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.install-dock{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 22px 14px;padding:12px 14px;border:1px solid #ffffff12;border-radius:15px;background:linear-gradient(110deg,#211a2c,#15121d);flex:none}
+.install-dock>div{display:grid;gap:3px;min-width:0}.install-dock strong{font-size:12px}.install-dock span{color:var(--mute);font-size:11px;line-height:1.4}.install-dock .install-action{margin:0;flex:none}
+footer#player{grid-area:play;display:block;padding:0;background:#0b0a10;border-top:1px solid #ffffff14;min-width:0}
+#miniPlayer{display:grid;grid-template-columns:52px minmax(150px,1fr) 34px minmax(220px,1.5fr) auto;grid-template-rows:auto auto;grid-template-areas:"art meta expand ctl extra" "art time time time extra";gap:5px 12px;align-items:center;padding:10px 14px;min-width:0}
+#miniPlayer #art{grid-area:art;width:52px;height:52px;border-radius:9px;background:var(--card) center/cover;cursor:pointer}
+#miniPlayer #meta{grid-area:meta;cursor:pointer;min-width:0}
+#miniPlayer #expandPlayer{grid-area:expand;padding:7px;background:#ffffff0c;border-radius:50%;width:31px;height:31px}
+#miniPlayer #ctl{grid-area:ctl;display:flex;justify-content:center;align-items:center;gap:6px;min-width:0}
+#miniPlayer #ctl button{background:#ffffff0b;border-radius:50%;min-width:34px;height:34px;padding:5px}
+#miniPlayer #ctl #pp{background:var(--hot);color:#15101c;min-width:42px;height:42px;font-size:17px}
+#miniPlayer #time{grid-area:time;display:flex;gap:9px;align-items:center;font-size:10px;color:var(--mute);min-width:0}
+#miniPlayer #seek{flex:1;min-width:0;height:4px;accent-color:var(--hot);padding:0}
+#miniPlayer #extra{grid-area:extra;display:flex;align-items:center;gap:5px}
+#miniPlayer #extra button{padding:7px 8px;background:#ffffff0b;font-size:11px}#miniPlayer #vol{width:68px;padding:0;accent-color:var(--hot)}
+.now-playing[hidden]{display:none!important}
+.now-playing:not([hidden]){position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#2a1b2e 0%,#111015 42%,#08080b 100%);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 22px calc(env(safe-area-inset-bottom) + 12px)}
+.np-header{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:12px;min-height:42px;flex:none}
+.np-header>button{width:40px;height:40px;border-radius:50%;background:#ffffff10;font-size:25px;padding:0}.np-header>button:last-child{font-size:22px}
+.np-header-title{text-align:center;display:grid;gap:3px;letter-spacing:.14em;font-size:10px;font-weight:800}.np-header-title small{font-size:9px;font-weight:600;letter-spacing:.1em;color:#b6aeba}
+.np-scroll{width:min(100%,620px);margin:0 auto;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:center;padding:8px 0 16px}
+.np-art{width:min(76vw,45vh,480px);aspect-ratio:1;flex:none;border-radius:30px;background:radial-gradient(circle at 70% 20%,#c24bdf,#553b8c 48%,#17121f 82%);background-position:center;background-size:cover;box-shadow:0 24px 65px #0008;margin:10px auto 20px}
+.np-track-meta{width:min(100%,520px);display:grid;gap:6px;text-align:center;padding:0 12px}.np-track-meta strong{font-size:clamp(20px,4vw,25px);font-weight:800;line-height:1.2;overflow-wrap:anywhere}.np-track-meta span{font-size:13px;color:#b8b2c0;overflow-wrap:anywhere}
+.np-progress{width:min(100%,520px);margin:22px auto 12px}.np-progress>div{display:flex;justify-content:space-between;color:#d7d1dc;font-size:11px;margin-bottom:8px}.np-progress input{width:100%;padding:0;height:5px;accent-color:var(--hot)}
+.np-controls{width:min(100%,500px);display:grid;grid-template-columns:1fr 1fr 1.35fr 1fr 1fr;align-items:center;gap:10px;margin:8px auto 12px}.np-controls button{height:46px;background:transparent;font-size:20px;padding:4px;border-radius:50%}.np-controls button.np-play{height:58px;border-radius:30px;background:#f5f1f7;color:#16121a;font-size:25px;box-shadow:0 8px 28px #0004}.np-controls button.on{color:var(--hot)}
+.np-tools{width:min(100%,520px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:7px auto 18px}.np-tools button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border-radius:13px;background:#ffffff0d;color:#e9e2ee;font-size:12px;padding:9px 5px}.np-tools button span{font-size:11px}.np-tools .np-eq{background:linear-gradient(120deg,#392748,#262034);border:1px solid #d765ff66;color:#f5d9ff}.eq-glyph{font-size:17px;color:var(--hot)}
+.np-lyrics{width:min(100%,520px);margin:0 auto 12px;background:#ffffff0b;border:1px solid #ffffff12;border-radius:18px;overflow:hidden}.np-lyrics-head{width:100%;display:flex;align-items:center;justify-content:space-between;background:transparent;padding:17px 18px;font-size:15px}.np-lyrics-head strong{font-size:15px}#lyricsContent{padding:0 18px 18px;color:#aaa2b7;font-size:12px;line-height:1.6}#lyricsContent p{margin:0}
+@media(max-width:760px){
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"nav" "workspace" "play"}
+ nav{grid-area:nav;flex-direction:row;align-items:center;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;gap:5px;padding:calc(env(safe-area-inset-top) + 7px) 10px 7px;border-right:0;border-bottom:1px solid #ffffff12;scrollbar-width:none}
+ nav::-webkit-scrollbar{display:none}nav b{display:flex;flex:none;font-size:17px;margin:0 8px 0 0;color:#f4d8ff}nav a{flex:none;white-space:nowrap;padding:9px 10px;font-size:11px;border-radius:10px}
+ #workspace{min-height:0;overflow:hidden}main#view{padding:17px 14px}
+ .install-dock{margin:0 10px 9px;padding:9px 10px;gap:9px;border-radius:13px}.install-dock strong{font-size:11px}.install-dock span{font-size:10px}.install-dock .install-action{font-size:10px;padding:9px 10px}
+ #miniPlayer{grid-template-columns:46px minmax(0,1fr) 36px;grid-template-rows:auto auto;grid-template-areas:"art meta expand" "time time time" "ctl extra extra";gap:6px 9px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+ #miniPlayer #art{width:46px;height:46px}#miniPlayer #expandPlayer{width:30px;height:30px}#miniPlayer #ctl{justify-content:flex-start;gap:5px}#miniPlayer #ctl button{display:none}#miniPlayer #ctl #pp{display:block;min-width:36px;width:36px;height:36px}
+ #miniPlayer #extra{justify-content:flex-end}#miniPlayer #extra button{display:none}#miniPlayer #extra button[data-p=equalizer],#miniPlayer #extra button[data-p=queue]{display:block}#miniPlayer #extra button[data-p=equalizer]{color:#f5d9ff;border:1px solid #d765ff55}#miniPlayer #vol{display:none}
+ .now-playing:not([hidden]){padding-left:16px;padding-right:16px}.np-scroll{padding-top:4px}.np-art{width:min(78vw,47vh,440px);border-radius:27px;margin:6px auto 17px}.np-track-meta strong{font-size:21px}.np-progress{margin:18px auto 9px}.np-controls{gap:5px;margin-top:6px}.np-controls button{font-size:18px}.np-controls button.np-play{height:54px;font-size:23px}.np-tools{gap:6px;margin-bottom:14px}.np-tools button{font-size:11px;flex-direction:column;gap:3px;min-height:53px}.np-tools button span{font-size:10px}#queue{z-index:42}
+}
+@media(max-height:740px){.np-art{width:min(66vw,38vh,390px);margin:4px auto 12px}.np-progress{margin:13px auto 8px}.np-controls{margin:4px auto 8px}.np-tools{margin-bottom:10px}}

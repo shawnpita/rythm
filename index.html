@@ -33,7 +33,6 @@
 <body>
   <nav aria-label="Main navigation">
     <b class="brand">Rythm<span class="brand-credit">FROM SP-FLOW · DESIGNED BY SHAWNPITA</span></b>
-    <button id="install" type="button" class="install-action" aria-haspopup="dialog">Install app</button>
     <a href="#home">Home</a>
     <a href="#search">Search</a>
     <a href="#radio">Radio</a>
@@ -41,29 +40,34 @@
     <a href="#settings">Providers</a>
     <button id="update" hidden>Update app</button>
   </nav>
-  <main id="view" tabindex="-1" aria-live="polite"></main>
+  <div id="workspace">
+    <main id="view" tabindex="-1" aria-live="polite"></main>
+    <aside id="installDock" class="install-dock" aria-label="Install Rythm">
+      <div><strong>Take Rythm with you</strong><span>Install the app for a cleaner, app-like listening experience.</span></div>
+      <button id="install" type="button" class="install-action" aria-haspopup="dialog">Install app</button>
+    </aside>
+  </div>
   <aside id="queue" hidden aria-label="Playback queue"></aside>
   <footer id="player" aria-label="Music player">
-    <div id="art" role="button" tabindex="0" aria-label="Expand player"></div>
-    <div id="meta"><strong>Nothing playing</strong><span>Pick a track or station</span></div>
-    <div id="ctl">
-      <button data-p="shuffle" aria-label="Shuffle">Shuffle</button>
-      <button data-p="prev" aria-label="Previous track">⏮</button>
-      <button data-p="toggle" id="pp" aria-label="Play or pause">▶</button>
-      <button data-p="next" aria-label="Next track">⏭</button>
-      <button data-p="repeat">Repeat: off</button>
+    <div id="miniPlayer" class="mini-player">
+      <div id="art" role="button" tabindex="0" aria-label="Open full player"></div>
+      <div id="meta" role="button" tabindex="0" data-player-expand><strong>Nothing playing</strong><span>Pick a track or station</span></div>
+      <button id="expandPlayer" class="mini-expand" type="button" data-player-expand aria-label="Open full player">↗</button>
+      <div id="ctl"><button data-p="shuffle" aria-label="Shuffle">⤨</button><button data-p="prev" aria-label="Previous track">⏮</button><button data-p="toggle" id="pp" aria-label="Play or pause">▶</button><button data-p="next" aria-label="Next track">⏭</button><button data-p="repeat" aria-label="Repeat">↻</button></div>
+      <div id="time"><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span id="dur">0:00</span></div>
+      <div id="extra"><button data-p="like" aria-label="Like current track">♡</button><button data-p="equalizer" aria-label="Equalizer and amplifier">EQ</button><button data-p="queue" aria-label="Playback queue">Queue</button><button data-p="mute" aria-label="Mute">Mute</button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume"></div>
     </div>
-    <div id="time">
-      <span id="now">0:00</span>
-      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
-      <span id="dur">0:00</span>
-    </div>
-    <div id="extra">
-      <button data-p="like">Like</button>
-      <button data-p="queue">Queue</button>
-      <button data-p="mute">Mute</button>
-      <input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
-    </div>
+    <section id="nowPlaying" class="now-playing" hidden aria-label="Now playing">
+      <header class="np-header"><button type="button" data-player-minimise aria-label="Minimise player">⌄</button><div class="np-header-title"><span>NOW PLAYING</span><small id="npSource">RYTHM PLAYER</small></div><button type="button" data-player-close aria-label="Close expanded player">×</button></header>
+      <div class="np-scroll">
+        <div id="npArt" class="np-art" role="img" aria-label="Track artwork"></div>
+        <div class="np-track-meta"><strong id="npTitle">Nothing playing</strong><span id="npArtist">Choose a song to get started</span></div>
+        <div class="np-progress"><div><span id="npNow">0:00</span><span id="npDur">0:00</span></div><input id="npSeek" type="range" min="0" max="1000" value="0" aria-label="Seek through current track"></div>
+        <div class="np-controls"><button data-p="shuffle" aria-label="Shuffle">⤨</button><button data-p="prev" aria-label="Previous track">⏮</button><button data-p="toggle" id="npPlay" class="np-play" aria-label="Play or pause">▶</button><button data-p="next" aria-label="Next track">⏭</button><button data-p="repeat" aria-label="Repeat">↻</button></div>
+        <div class="np-tools"><button data-p="like" aria-label="Like current track">♡ <span>Like</span></button><button data-p="equalizer" class="np-eq" aria-label="Open equalizer and amplifier"><span class="eq-glyph">▥</span><span>Equalizer</span></button><button data-p="queue" aria-label="Open playback queue">☷ <span>Queue</span></button><button data-p="mute" aria-label="Mute audio">◖ <span>Mute</span></button></div>
+        <section class="np-lyrics"><button type="button" class="np-lyrics-head" data-player-lyrics aria-expanded="false"><strong>Lyrics</strong><span id="lyricsToggle">⌄</span></button><div id="lyricsContent" hidden><p>Lyrics are not supplied by this music source yet.</p></div></section>
+      </div>
+    </section>
   </footer>
   <dialog id="eqDialog" class="eq-dialog" aria-labelledby="eqTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">AUDIO ENGINE</p><h2 id="eqTitle">Sound output</h2></div><button aria-label="Close sound settings">✕</button></form><div id="eqMount"></div></dialog><dialog id="installHelp" class="eq-dialog install-help" aria-labelledby="installTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">ADD RYTHM TO YOUR DEVICE</p><h2 id="installTitle">Install Rythm</h2></div><button aria-label="Close install instructions">✕</button></form><div id="installInstructions" class="install-instructions"></div></dialog><dialog id="pick"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>

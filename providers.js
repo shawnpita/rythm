@@ -175,3 +175,21 @@ export async function musicBrainzSearch(query){
  const d=await getJSON('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:'15'}));
  return (d.recordings||[]).map(t=>({id:'mb:'+t.id,source:'metadata',title:t.title||'Unknown title',artist:(t['artist-credit']||[]).map(a=>a.name||a.artist?.name).filter(Boolean).join(', ')||'Unknown artist',album:(t.releases||[])[0]?.title||'',duration:t.length?Math.round(t.length/1000):0,art:'',url:'',download:'',page:'https://musicbrainz.org/recording/'+t.id}));
 }
+
+
+// ListenBrainz supplies public listening-history metadata, not audio streams.
+export async function listenBrainzRecent(username, limit = 12) {
+  const user = String(username || '').trim();
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(user)) throw new Error('Enter a valid ListenBrainz username.');
+  const count = Math.max(1, Math.min(25, Number(limit) || 12));
+  const data = await getJSON('https://api.listenbrainz.org/1/user/' + encodeURIComponent(user) + '/listens?count=' + count);
+  return (data.payload?.listens || []).map((listen, index) => {
+    const meta = listen.track_metadata || {};
+    if (!meta.track_name || !meta.artist_name) return null;
+    return {id:'listenbrainz:'+user+':'+(listen.listened_at||index)+':'+index,source:'listenbrainz',
+      title:String(meta.track_name),artist:String(meta.artist_name),album:String(meta.release_name||''),
+      duration:Number(meta.additional_info?.duration)||0,art:'',url:'',
+      page:'https://listenbrainz.org/user/'+encodeURIComponent(user)+'/',
+      recordingMbid:meta.mbid_mapping?.recording_mbid||''};
+  }).filter(Boolean);
+}

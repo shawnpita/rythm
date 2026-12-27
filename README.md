@@ -6,7 +6,8 @@ Rythm is a serverless, browser-first music PWA. It is designed to be hosted as s
 
 ## Included in this starter build
 
-- Audius-powered track discovery, search and streaming. Public read endpoints are used without embedding a private API secret. API availability and rate limits are controlled by Audius.
+- Audius-powered discovery and full-track streaming for artist-approved streamable uploads. Public read endpoints are used without embedding a private API secret.
+- Optional ListenBrainz public listening-history discovery. It supplies track and artist metadata only; Rythm searches its playable providers for a complete version instead of treating ListenBrainz as an audio host. API availability and rate limits are controlled by Audius.
 - Jamendo discovery and weekly popularity charts. Your own Jamendo read-API client ID must be added under Providers; it is stored locally in the browser. Jamendo's published free API terms limit use to non-commercial applications; seek a separate agreement before monetising or using this in a commercial product.
 - Internet Archive discovery for items whose item-level metadata provides an explicit public-domain, CC BY or CC BY-SA licence. The source page and licence URL are preserved with each track.
 - Live internet radio discovery through Radio Browser. Results are filtered to HTTPS, non-HLS station URLs because browser playback support varies by format.

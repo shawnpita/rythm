@@ -18,11 +18,11 @@
       "src": "./rythm-icon.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "share_target": {
-    "action": "/rythm/share/",
+    "action": "./share/",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
