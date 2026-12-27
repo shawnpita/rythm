@@ -1,4 +1,4 @@
-const CACHE='rythm-v17-jamendo-status';
+const CACHE='rythm-v18-musicbrainz-fallback';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
