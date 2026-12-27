@@ -1,7 +1,7 @@
-const CACHE='rythm-v32-np-cassette-center';
+const CACHE='rythm-v33-portfolio-3d-cassette';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
- './','./index.html','./style.css','./app.js','./theme.js','./lyrics.js','./rythm-engine.js','./providers.js','./audio-effects.js',
+ './','./index.html','./style.css','./app.js','./cassette-3d.js','./theme.js','./lyrics.js','./rythm-engine.js','./providers.js','./audio-effects.js',
  './streaming/matching.js','./streaming/providers.js','./streaming/stream-resolver.js','./streaming/apple-music.js',
  './identity/recording-lookup.js','./runtime-config.js','./manifest.webmanifest','./rythm-icon-192.png','./rythm-icon.png','./rythm-icon-maskable.png','./apple-touch-icon.png'
 ];
