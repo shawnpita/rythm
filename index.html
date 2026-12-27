@@ -1,82 +1,354 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-theme-mode="dark" data-glass="full">
 <head>
   <meta name="application-name" content="Rythm">
   <meta name="apple-mobile-web-app-title" content="Rythm">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#080808">
+  <meta name="theme-color" content="#0b0b12">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./rythm-icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="./rythm-icon.png">
   <link rel="apple-touch-icon" sizes="192x192" href="./rythm-icon-192.png">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-
   <meta name="description" content="Rythm — music discovery and listening from SP-Flow, designed by shawnpita.">
   <meta name="author" content="shawnpita · SP-Flow">
-
-
-
-
   <title>Rythm — Music for your rhythm</title>
-
-
-
-
+  <script>
+    (function () {
+      try {
+        var mode = localStorage.getItem('rythm.theme.v1') || 'dark';
+        if (mode !== 'dark' && mode !== 'light' && mode !== 'system') mode = 'dark';
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var effective = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+        var glass = localStorage.getItem('rythm.glass.v1') || 'full';
+        document.documentElement.dataset.themeMode = mode;
+        document.documentElement.dataset.theme = effective;
+        document.documentElement.dataset.glass = glass === 'subtle' ? 'subtle' : 'full';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', effective === 'light' ? '#eef3f7' : '#0b0b12');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <nav aria-label="Main navigation">
-    <b class="brand">Rythm<span class="brand-credit">FROM SP-FLOW · DESIGNED BY SHAWNPITA</span></b>
-    <a href="#home">Home</a>
-    <a href="#search">Search</a>
-    <a href="#radio">Radio</a>
-    <a href="#library">Library</a>
-    <a href="#settings">Providers</a>
-    <button id="update" hidden>Update app</button>
-  </nav>
-  <div id="workspace">
-    <main id="view" tabindex="-1" aria-live="polite"></main>
-    <aside id="installDock" class="install-dock" aria-label="Install Rythm">
-      <div><strong>Take Rythm with you</strong><span>Install the app for a cleaner, app-like listening experience.</span></div>
-      <button id="install" type="button" class="install-action" aria-haspopup="dialog">Install app</button>
+  <!-- Full-bleed crossfading theme wallpapers -->
+  <div class="wallpaper-layer" aria-hidden="true">
+    <div class="wallpaper wallpaper-dark"></div>
+    <div class="wallpaper wallpaper-light"></div>
+    <div class="wallpaper-scrim"></div>
+  </div>
+
+  <!-- Floating 3-column desktop glass window shell (Oji's Musical Vision layout) -->
+  <div id="appShell" class="app-shell">
+    <nav id="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <a href="#home" class="brand" aria-label="Rythm home">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </span>
+          <span class="brand-text">
+            <strong>Rythm</strong>
+            <span class="brand-credit">SP-Flow · shawnpita</span>
+          </span>
+        </a>
+      </div>
+
+      <form id="sideSearch" class="side-search" role="search" aria-label="Search music">
+        <span class="side-search-icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </span>
+        <input id="sideSearchInput" name="q" type="search" placeholder="Search..." autocomplete="off" aria-label="Search songs or artists">
+      </form>
+
+      <div class="nav-scroll">
+        <div class="nav-group">
+          <span class="nav-group-label">Menu</span>
+          <a href="#home" data-route="home">
+            <svg class="nav-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Home</span>
+          </a>
+          <a href="#search" data-route="search">
+            <svg class="nav-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            <span>Discover</span>
+          </a>
+          <a href="#radio" data-route="radio">
+            <svg class="nav-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+            <span>Radio</span>
+          </a>
+          <a href="#settings" data-route="settings">
+            <svg class="nav-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </a>
+        </div>
+
+        <div class="nav-group nav-group-library">
+          <span class="nav-group-label">Library</span>
+          <a href="#library" data-route="library">
+            <svg class="nav-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg>
+            <span>Library</span>
+          </a>
+          <a href="#library/likes" data-route="likes">
+            <svg class="nav-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+            <span>Liked Songs</span>
+          </a>
+          <a href="#library/recent" data-route="recent">
+            <svg class="nav-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Recent</span>
+          </a>
+        </div>
+
+        <div class="nav-group nav-group-playlists">
+          <div class="nav-group-head">
+            <span class="nav-group-label">Playlist</span>
+            <button id="sideNewPlaylist" type="button" class="nav-add-btn" aria-label="Create new playlist" title="New playlist">+</button>
+          </div>
+          <div id="sidePlaylists" class="side-playlists"></div>
+        </div>
+      </div>
+
+      <button id="update" hidden>Update app</button>
+    </nav>
+
+    <div id="workspace">
+      <header class="workspace-topbar">
+        <div class="history-btns">
+          <button id="histBack" type="button" class="circle-icon-btn" aria-label="Go back">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button id="histForward" type="button" class="circle-icon-btn" aria-label="Go forward">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+
+        <a href="#home" class="mobile-brand" aria-label="Rythm home">
+          <span class="brand-glyph" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </span>
+          <strong>Rythm</strong>
+        </a>
+
+        <div class="mobile-top-actions">
+          <button id="mobileThemeBtn" type="button" class="circle-icon-btn" aria-label="Switch theme mode" title="Theme mode">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </button>
+          <a href="#settings" class="circle-icon-btn" aria-label="Open settings" title="Settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </a>
+        </div>
+      </header>
+
+      <main id="view" tabindex="-1" aria-live="polite"></main>
+
+      <aside id="installDock" class="install-dock" aria-label="Install Rythm">
+        <div><strong>Take Rythm with you</strong><span>Install the app for a cleaner, app-like listening experience.</span></div>
+        <div class="install-dock-actions">
+          <button id="install" type="button" class="install-action" aria-haspopup="dialog">Install app</button>
+          <button id="installDismiss" type="button" class="install-dismiss" aria-label="Dismiss install banner" title="Dismiss">×</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Desktop Right Rail (Oji's Musical Vision: Profile + Top Artists + Floating Now Playing Card) -->
+    <aside id="rightRail" class="right-rail" aria-label="Artists and now playing">
+      <div class="rail-header">
+        <a href="#settings" class="rail-profile" aria-label="Open Rythm settings and appearance">
+          <img src="./rythm-icon-192.png" alt="Rythm" class="rail-avatar">
+          <span class="rail-profile-copy">
+            <strong>Rythm</strong>
+            <small id="themeStatusLabel">Default theme</small>
+          </span>
+        </a>
+        <div class="rail-header-actions">
+          <button id="quickTheme" type="button" class="circle-icon-btn" aria-label="Switch theme mode" title="Switch theme">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+          <button id="quickQueue" type="button" class="circle-icon-btn" aria-label="Open playback queue" title="Up next">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <section class="rail-artists" aria-label="Top artists">
+        <div class="shelf-heading">
+          <div>
+            <span class="section-kicker">Top</span>
+            <h2>Artists</h2>
+          </div>
+          <a href="#search">See all</a>
+        </div>
+        <div id="topArtists" class="top-artists-list">
+          <p class="note">Discovering artists…</p>
+        </div>
+      </section>
+
+      <footer id="player" aria-label="Music player">
+        <!-- Desktop: Floating card inside right rail; Mobile/Tablet: Docked bottom mini-player -->
+        <div id="miniPlayer" class="mini-player">
+          <div id="art" role="button" tabindex="0" aria-label="Open full player"></div>
+          <button id="expandPlayer" class="mini-expand" type="button" data-player-expand aria-label="Open full player" title="Expand player">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>
+          </button>
+          <div class="mini-overlay">
+            <div class="mini-top-row">
+              <div id="meta" role="button" tabindex="0" data-player-expand>
+                <strong>Nothing playing</strong>
+                <span>Pick a track or station</span>
+              </div>
+            </div>
+
+            <div id="time">
+              <span id="now">0:00</span>
+              <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+              <span id="dur">0:00</span>
+            </div>
+
+            <div id="ctl">
+              <button data-p="shuffle" aria-label="Shuffle" title="Shuffle">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
+              </button>
+              <button data-p="prev" aria-label="Previous track" title="Previous">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+              </button>
+              <button data-p="toggle" id="pp" aria-label="Play or pause" title="Play or pause">▶</button>
+              <button data-p="next" aria-label="Next track" title="Next">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg>
+              </button>
+              <button data-p="repeat" aria-label="Repeat" title="Repeat">↻</button>
+            </div>
+
+            <div id="extra">
+              <button data-p="like" aria-label="Like current track" title="Like">♡</button>
+              <button data-p="equalizer" aria-label="Equalizer and amplifier" title="Equalizer">EQ</button>
+              <button data-p="queue" aria-label="Playback queue" title="Queue">Queue</button>
+              <button data-p="mute" aria-label="Mute" title="Mute">Mute</button>
+              <input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+            </div>
+          </div>
+        </div>
+      </footer>
     </aside>
   </div>
+
+  <!-- Expanded Now Playing Screen (direct child of body so backdrop-filter never clips position:fixed; mobile matches Music App Ui&Ux.jpeg) -->
+  <section id="nowPlaying" class="now-playing" hidden aria-label="Now playing">
+    <div class="np-mobile-frame">
+      <div class="np-artwork-stage">
+        <div id="npArt" class="np-art" role="img" aria-label="Track artwork"></div>
+        <header class="np-header">
+          <button type="button" class="np-float-btn" data-player-minimise aria-label="Minimise player">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="np-header-title">
+            <span>NOW PLAYING</span>
+            <small id="npSource">RYTHM PLAYER</small>
+          </div>
+          <button id="npMoreBtn" type="button" class="np-float-btn" data-player-more aria-label="More track options" aria-expanded="false" aria-controls="npMoreMenu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+          </button>
+        </header>
+
+        <div id="npMoreMenu" class="np-more-menu" hidden role="menu" aria-label="Track actions">
+          <button type="button" role="menuitem" data-p="like">♡ Like track</button>
+          <button type="button" role="menuitem" data-p="equalizer">Equalizer</button>
+          <button type="button" role="menuitem" data-p="queue">Up next queue</button>
+          <button type="button" role="menuitem" data-p="mute">Mute audio</button>
+          <button type="button" role="menuitem" data-player-add>Add to playlist</button>
+          <button type="button" role="menuitem" data-player-close>Close player</button>
+        </div>
+      </div>
+
+      <div class="np-sheet">
+        <div class="np-track-row">
+          <div class="np-track-meta">
+            <strong id="npTitle">Nothing playing</strong>
+            <span id="npArtist">Choose a song to get started</span>
+          </div>
+          <button type="button" class="np-add-btn" data-player-add aria-label="Add current track to playlist" title="Add to playlist">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+          </button>
+        </div>
+
+        <a id="npProviderCredit" class="np-provider-credit" hidden target="_blank" rel="noopener noreferrer"></a>
+
+        <div class="np-progress">
+          <div><span id="npNow">0:00</span><span id="npDur">0:00</span></div>
+          <input id="npSeek" type="range" min="0" max="1000" value="0" aria-label="Seek through current track">
+        </div>
+
+        <div class="np-controls">
+          <button data-p="shuffle" aria-label="Shuffle">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
+          </button>
+          <button data-p="prev" class="np-step-btn" aria-label="Previous track">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button data-p="toggle" id="npPlay" class="np-play" aria-label="Play or pause">▶</button>
+          <button data-p="next" class="np-step-btn" aria-label="Next track">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg>
+          </button>
+          <button data-p="repeat" aria-label="Repeat">↻</button>
+        </div>
+
+        <div class="np-tools">
+          <button data-p="like" aria-label="Like current track">♡ <span>Like</span></button>
+          <button data-p="equalizer" class="np-eq" aria-label="Open equalizer and amplifier"><span class="eq-glyph">▥</span><span>Equalizer</span></button>
+          <button data-p="queue" aria-label="Open playback queue">☷ <span>Queue</span></button>
+          <button data-p="mute" aria-label="Mute audio">◖ <span>Mute</span></button>
+        </div>
+      </div>
+
+      <section class="np-lyrics">
+        <button type="button" class="np-lyrics-head" data-player-lyrics aria-expanded="false">
+          <strong>Lyrics</strong>
+          <span id="lyricsToggle" class="np-lyrics-expand" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>
+          </span>
+        </button>
+        <div id="lyricsContent" hidden>
+          <p>Lyrics are not supplied by this music source yet.</p>
+        </div>
+      </section>
+    </div>
+  </section>
+
   <aside id="queue" hidden aria-label="Playback queue" aria-hidden="true">
     <button class="queue-backdrop" type="button" data-queue-close aria-label="Close queue"></button>
     <section class="queue-panel" role="dialog" aria-modal="true" aria-label="Up next">
-      <header class="queue-header"><div><p class="eyebrow">YOUR LISTENING SESSION</p><h2>Up next</h2></div><button type="button" data-queue-close aria-label="Close queue">×</button></header>
+      <header class="queue-header">
+        <div>
+          <p class="eyebrow">Your listening session</p>
+          <h2>Up next</h2>
+        </div>
+        <button type="button" data-queue-close aria-label="Close queue">×</button>
+      </header>
       <div id="queueItems" class="queue-items" tabindex="0"></div>
     </section>
   </aside>
-  <footer id="player" aria-label="Music player">
-    <div id="miniPlayer" class="mini-player">
-      <div id="art" role="button" tabindex="0" aria-label="Open full player"></div>
-      <div id="meta" role="button" tabindex="0" data-player-expand><strong>Nothing playing</strong><span>Pick a track or station</span></div>
-      <button id="expandPlayer" class="mini-expand" type="button" data-player-expand aria-label="Open full player">↗</button>
-      <div id="ctl"><button data-p="shuffle" aria-label="Shuffle">⤨</button><button data-p="prev" aria-label="Previous track">⏮</button><button data-p="toggle" id="pp" aria-label="Play or pause">▶</button><button data-p="next" aria-label="Next track">⏭</button><button data-p="repeat" aria-label="Repeat">↻</button></div>
-      <div id="time"><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span id="dur">0:00</span></div>
-      <div id="extra"><button data-p="like" aria-label="Like current track">♡</button><button data-p="equalizer" aria-label="Equalizer and amplifier">EQ</button><button data-p="queue" aria-label="Playback queue">Queue</button><button data-p="mute" aria-label="Mute">Mute</button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume"></div>
-    </div>
-    <section id="nowPlaying" class="now-playing" hidden aria-label="Now playing">
-      <header class="np-header"><button type="button" data-player-minimise aria-label="Minimise player">⌄</button><div class="np-header-title"><span>NOW PLAYING</span><small id="npSource">RYTHM PLAYER</small></div><button type="button" data-player-close aria-label="Close expanded player">×</button></header>
-      <div class="np-scroll">
-        <div id="npArt" class="np-art" role="img" aria-label="Track artwork"></div>
-        <div class="np-track-meta"><strong id="npTitle">Nothing playing</strong><span id="npArtist">Choose a song to get started</span></div>
-        <a id="npProviderCredit" class="np-provider-credit" hidden target="_blank" rel="noopener noreferrer"></a>
-        <div class="np-progress"><div><span id="npNow">0:00</span><span id="npDur">0:00</span></div><input id="npSeek" type="range" min="0" max="1000" value="0" aria-label="Seek through current track"></div>
-        <div class="np-controls"><button data-p="shuffle" aria-label="Shuffle">⤨</button><button data-p="prev" aria-label="Previous track">⏮</button><button data-p="toggle" id="npPlay" class="np-play" aria-label="Play or pause">▶</button><button data-p="next" aria-label="Next track">⏭</button><button data-p="repeat" aria-label="Repeat">↻</button></div>
-        <div class="np-tools"><button data-p="like" aria-label="Like current track">♡ <span>Like</span></button><button data-p="equalizer" class="np-eq" aria-label="Open equalizer and amplifier"><span class="eq-glyph">▥</span><span>Equalizer</span></button><button data-p="queue" aria-label="Open playback queue">☷ <span>Queue</span></button><button data-p="mute" aria-label="Mute audio">◖ <span>Mute</span></button></div>
-        <section class="np-lyrics"><button type="button" class="np-lyrics-head" data-player-lyrics aria-expanded="false"><strong>Lyrics</strong><span id="lyricsToggle">⌄</span></button><div id="lyricsContent" hidden><p>Lyrics are not supplied by this music source yet.</p></div></section>
-      </div>
-    </section>
-  </footer>
-  <dialog id="eqDialog" class="eq-dialog" aria-labelledby="eqTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">AUDIO ENGINE</p><h2 id="eqTitle">Sound output</h2></div><button aria-label="Close sound settings">✕</button></form><div id="eqMount"></div></dialog><dialog id="installHelp" class="eq-dialog install-help" aria-labelledby="installTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">ADD RYTHM TO YOUR DEVICE</p><h2 id="installTitle">Install Rythm</h2></div><button aria-label="Close install instructions">✕</button></form><div id="installInstructions" class="install-instructions"></div></dialog><dialog id="pick"></dialog>
+
+  <dialog id="eqDialog" class="eq-dialog" aria-labelledby="eqTitle">
+    <form method="dialog" class="eq-head">
+      <div><p class="eyebrow">Audio engine</p><h2 id="eqTitle">Sound output</h2></div>
+      <button aria-label="Close sound settings">✕</button>
+    </form>
+    <div id="eqMount"></div>
+  </dialog>
+
+  <dialog id="installHelp" class="eq-dialog install-help" aria-labelledby="installTitle">
+    <form method="dialog" class="eq-head">
+      <div><p class="eyebrow">Add Rythm to your device</p><h2 id="installTitle">Install Rythm</h2></div>
+      <button aria-label="Close install instructions">✕</button>
+    </form>
+    <div id="installInstructions" class="install-instructions"></div>
+  </dialog>
+
+  <dialog id="pick"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <audio id="audio" preload="metadata"></audio>
   <script src="./runtime-config.js"></script>
