@@ -113,3 +113,32 @@ test('caches repeated searches and avoids duplicate provider requests', async ()
   await resolver.search('Song by Artist');
   assert.equal(calls, 1);
 });
+
+
+test('does not make an unnecessary preview request when alternate full versions exist', async () => {
+  let previewCalls = 0;
+  const resolver = new StreamResolver({
+    identityLookup: async () => ({ title: 'Song', artist: 'Artist', durationMs: 180000, isrcs: [] }),
+    providers: [{
+      id: 'youtube',
+      priority: 1,
+      search: async () => [{
+        providerId: 'youtube',
+        youtubeVideoId: 'abcdefghijk',
+        title: 'Song (Slowed)',
+        artist: 'Artist',
+        durationMs: 200000,
+        track: { youtubeVideoId: 'abcdefghijk', title: 'Song (Slowed)', artist: 'Artist', durationMs: 200000 }
+      }]
+    }],
+    previewProvider: {
+      search: async () => {
+        previewCalls++;
+        return [];
+      }
+    }
+  });
+  const result = await resolver.search('Song by Artist');
+  assert.equal(result.variants.length, 1);
+  assert.equal(previewCalls, 0);
+});
