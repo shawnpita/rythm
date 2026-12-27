@@ -1,6 +1,6 @@
-// Public app-wide configuration. Never put API credentials or user tokens in this file.
+// Public app-wide configuration. Never put API credentials or user tokens here.
 window.RYTHM_CONFIG = Object.freeze({
-  // Set once after deploying workers/music-proxy.js. This is the shared URL for every Rythm user.
-  PROXY_BASE_URL: '',
+  // Shared Worker URL used by every Rythm visitor.
+  PROXY_BASE_URL: 'https://rythm.b48789875.workers.dev',
   AUDIUS_APP_NAME: 'Rythm'
 });
