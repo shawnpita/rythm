@@ -47,7 +47,13 @@
       <button id="install" type="button" class="install-action" aria-haspopup="dialog">Install app</button>
     </aside>
   </div>
-  <aside id="queue" hidden aria-label="Playback queue"></aside>
+  <aside id="queue" hidden aria-label="Playback queue" aria-hidden="true">
+    <button class="queue-backdrop" type="button" data-queue-close aria-label="Close queue"></button>
+    <section class="queue-panel" role="dialog" aria-modal="true" aria-label="Up next">
+      <header class="queue-header"><div><p class="eyebrow">YOUR LISTENING SESSION</p><h2>Up next</h2></div><button type="button" data-queue-close aria-label="Close queue">×</button></header>
+      <div id="queueItems" class="queue-items" tabindex="0"></div>
+    </section>
+  </aside>
   <footer id="player" aria-label="Music player">
     <div id="miniPlayer" class="mini-player">
       <div id="art" role="button" tabindex="0" aria-label="Open full player"></div>
