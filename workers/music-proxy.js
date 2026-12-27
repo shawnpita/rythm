@@ -471,20 +471,21 @@ export default {
       const host = target.hostname.toLowerCase().replace(/^www\./, '');
       const parts = target.pathname.split('/').filter(Boolean);
       if (target.protocol !== 'https:' || host !== 'soundcloud.com' ||
-          target.username || target.password || parts.length < 1 || parts.length > 2 ||
+          target.username || target.password || target.port || target.searchParams.has('secret_token') || parts.length < 1 || parts.length > 2 ||
           /^(search|discover|you|stream|charts|upload|settings)$/i.test(parts[0]) ||
           !parts.every(part => /^[A-Za-z0-9_-]{1,120}$/.test(part))) {
         return json({ error: 'Only public SoundCloud artist and track URLs can be embedded.' }, 400, cors);
       }
 
+      const publicUrl = 'https://soundcloud.com' + target.pathname.replace(/\\/+$/, '');
       const cacheKey = new URL('https://rythm-search-cache.invalid/soundcloud/oembed');
-      cacheKey.searchParams.set('url', target.origin + target.pathname);
+      cacheKey.searchParams.set('url', publicUrl);
       try {
         const cached = await cachedUpstream(cacheKey, 21600, async () => {
           const upstream = new URL('https://soundcloud.com/oembed');
           upstream.search = new URLSearchParams({
             format: 'json',
-            url: target.origin + target.pathname,
+            url: publicUrl,
             maxheight: '450',
             show_comments: 'false'
           }).toString();
@@ -498,7 +499,7 @@ export default {
         const html = String(data.html || '');
         const src = html.match(/<iframe[^>]+src=["']([^"']+)["']/i)?.[1] || '';
         let embed;
-        try { embed = new URL(src); } catch {}
+        try { embed = new URL(src.replace(/&amp;/g, '&'), 'https://w.soundcloud.com'); } catch {}
         if (data.provider_name !== 'SoundCloud' || !embed ||
             embed.hostname !== 'w.soundcloud.com' || embed.pathname !== '/player/') {
           return json({ error: 'SoundCloud did not return a valid official player.' }, 422, cors);
