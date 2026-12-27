@@ -1,7 +1,7 @@
-const CACHE='rythm-v42-clean';
+const CACHE='rythm-v43-discover-search-downloads';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
-  './','./index.html','./style.css','./app.js','./media-session.js',
+  './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
   './theme.js','./lyrics.js','./rythm-engine.js','./providers.js','./audio-effects.js',
   './streaming/matching.js','./streaming/providers.js','./streaming/stream-resolver.js','./streaming/apple-music.js',
   './identity/recording-lookup.js','./runtime-config.js','./manifest.webmanifest'
