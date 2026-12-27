@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreamResolver } from '../streaming/stream-resolver.js';
 
-test('resolves a verified full-track candidate and keeps preview fallback separate', async () => {
+test('resolves a verified full-track candidate and includes previews alongside full results', async () => {
   const resolver = new StreamResolver({
     identityLookup: async () => ({ mbid: 'mbid-1', title: 'Song', artist: 'Artist', durationMs: 180000, isrcs: [] }),
     providers: [
@@ -14,7 +14,8 @@ test('resolves a verified full-track candidate and keeps preview fallback separa
   assert.equal(result.tracks.length, 1);
   assert.equal(result.tracks[0].isPreview, false);
   assert.equal(result.tracks[0].streamCandidates[0].streamUrl, 'https://audio.test/song.mp3');
-  assert.equal(result.previews.length, 0);
+  assert.equal(result.previews.length, 1);
+  assert.equal(result.previews[0].isPreview, true);
 });
 
 test('uses explicit preview only when no full source passes', async () => {
@@ -115,7 +116,7 @@ test('caches repeated searches and avoids duplicate provider requests', async ()
 });
 
 
-test('does not request a preview when a playable alternate version exists', async () => {
+test('requests previews even when a playable alternate version exists', async () => {
   let previewCalls = 0;
   const resolver = new StreamResolver({
     identityLookup: async () => ({ title: 'Song', artist: 'Artist', durationMs: 180000, isrcs: [] }),
@@ -141,7 +142,7 @@ test('does not request a preview when a playable alternate version exists', asyn
   const result = await resolver.search('Song by Artist');
   assert.equal(result.variants.length, 1);
   assert.equal(result.variants[0].url, 'https://audio.test/song-slowed.mp3');
-  assert.equal(previewCalls, 0);
+  assert.equal(previewCalls, 1);
 });
 
 test('rejects embed-only and video-only candidates from native playback results', async () => {
