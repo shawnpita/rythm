@@ -126,7 +126,15 @@ function render(){
    $('#sourceStatus').textContent='Contacting music providers…';
    const result=await searchEverywhere(query);if(id!==renderId)return;
    $('#sourceStatus').innerHTML=result.status.map(x=>`<span>${esc(x)}</span>`).join(' · ');
-   $('#externalLinks').textContent='Only direct, verified audio streams are marked Full. Preview entries are clearly labelled and can be used to search again for a complete version.';
+   $('#externalLinks').innerHTML='Only direct, verified audio streams are marked Full. Preview entries are clearly labelled. If Rythm cannot verify a catalogue match, search the catalogues directly (availability and usage rights vary):<div class="catalogue-links">'+[
+    ['Audius','https://audius.co/search/tracks?q='],
+    ['Jamendo','https://www.jamendo.com/search?q='],
+    ['Internet Archive','https://archive.org/search?query='],
+    ['Openverse','https://openverse.org/search/?q='],
+    ['Wikimedia Commons','https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=audio&search='],
+    ['Bandcamp','https://bandcamp.com/search?q='],
+    ['SoundCloud','https://soundcloud.com/search/sounds?q=']
+   ].map(([name,url])=>'<a href="'+url+encodeURIComponent(query)+'" target="_blank" rel="noopener">'+name+' ↗</a>').join(' · ')+'</div>';
    const fullMarkup=result.tracks.length?rows(result.tracks):'<p class="note">No verified full-length stream was found in the free catalogues for this exact recording.</p>';
    const previewMarkup=result.previews.length?'<section class="preview-results"><h2>Preview fallback</h2><p class="note">These are short previews, not complete songs.</p>'+rows(result.previews)+'</section>':'';
    $('#res').innerHTML=fullMarkup+previewMarkup;
