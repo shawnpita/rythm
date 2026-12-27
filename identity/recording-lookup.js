@@ -22,7 +22,7 @@ function getProxyBase() {
   } catch { return ''; }
 }
 
-async function musicBrainzJson(path) {
+async function musicBrainzJson(path, signal) {
   const proxy = getProxyBase();
   const cleanPath = String(path || '').startsWith('/') ? String(path).slice(1) : String(path || '');
   const url = proxy
@@ -31,7 +31,7 @@ async function musicBrainzJson(path) {
   return queueMusicBrainzRequest(async () => {
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(15000)
+      signal: signal || AbortSignal.timeout(5000)
     });
     if (!response.ok) throw new Error('MusicBrainz request failed (' + response.status + ')');
     return response.json();
@@ -46,7 +46,7 @@ function durationFromMs(value) {
   return Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
 }
 
-export async function lookupRecording(query, { getCache = async () => null, setCache = async () => {}, mbid = '' } = {}) {
+export async function lookupRecording(query, { getCache = async () => null, setCache = async () => {}, mbid = '', signal } = {}) {
   const input = typeof query === 'string' ? { rawQuery: query, title: query } : (query || {});
   const title = String(input.title || '').trim();
   const artist = String(input.artist || '').trim();
@@ -67,7 +67,7 @@ export async function lookupRecording(query, { getCache = async () => null, setC
         const lookupParams = new URLSearchParams({ recording_name: title });
         if (artist) lookupParams.set('artist_name', artist);
         if (album) lookupParams.set('release_name', album);
-        const lookupResponse = await fetch(proxy + '/listenbrainz/lookup?' + lookupParams);
+        const lookupResponse = await fetch(proxy + '/listenbrainz/lookup?' + lookupParams, { signal: signal || AbortSignal.timeout(2500) });
         if (lookupResponse.ok) {
           const lookup = await lookupResponse.json();
           resolvedMbid = lookup.recording_mbid || '';
@@ -79,7 +79,7 @@ export async function lookupRecording(query, { getCache = async () => null, setC
   }
   if (resolvedMbid) {
     const params = new URLSearchParams({ inc: 'url-rels+artist-credits+isrcs+releases', fmt: 'json' });
-    const details = await musicBrainzJson('recording/' + encodeURIComponent(resolvedMbid) + '?' + params);
+    const details = await musicBrainzJson('recording/' + encodeURIComponent(resolvedMbid) + '?' + params, signal);
     recording = details;
   } else if (title) {
     const queryParts = artist
@@ -87,7 +87,7 @@ export async function lookupRecording(query, { getCache = async () => null, setC
       : [String(input.rawQuery || title).replace(/[\\"]/g, ' ').trim()];
     if (album) queryParts.push('release:"' + album.replace(/"/g, '') + '"');
     const params = new URLSearchParams({ query: queryParts.join(' AND '), fmt: 'json', limit: '10' });
-    const results = await musicBrainzJson('recording/?' + params);
+    const results = await musicBrainzJson('recording/?' + params, signal);
     const candidates = (results.recordings || []).map(item => ({
       title: item.title || '',
       artist: creditsToArtist(item['artist-credit'] || []),
@@ -120,7 +120,7 @@ export async function lookupRecording(query, { getCache = async () => null, setC
       // The recording search response already contains title, artist, release and duration.
       // Keep that verified identity if the optional detail/relations request is temporarily unavailable.
       try {
-        recording = await musicBrainzJson('recording/' + encodeURIComponent(id) + '?' + detailParams);
+        recording = await musicBrainzJson('recording/' + encodeURIComponent(id) + '?' + detailParams, signal);
       } catch (error) {
         recording = chosenByTitle;
         console.debug('[Rythm identity] MusicBrainz detail lookup unavailable; using matched search result', error);
