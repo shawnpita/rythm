@@ -7,11 +7,14 @@
   <meta name="description" content="Rythm — music discovery and listening from SP-Flow, designed by shawnpita.">
   <meta name="author" content="shawnpita · SP-Flow">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Rythm">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Rythm — Music for your rhythm</title>
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./rythm-icon.png" type="image/png" sizes="512x512">
-  <link rel="apple-touch-icon" href="./rythm-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest?v=10">
+  <link rel="icon" href="./rythm-icon-192-v2.png" type="image/png" sizes="192x192">
+  <link rel="icon" href="./rythm-icon-512-v2.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="./rythm-icon-192-v2.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
@@ -52,7 +55,7 @@
       <input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
     </div>
   </footer>
-  <dialog id="eqDialog" class="eq-dialog" aria-labelledby="eqTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">AUDIO ENGINE</p><h2 id="eqTitle">Sound output</h2></div><button aria-label="Close sound settings">✕</button></form><div id="eqMount"></div></dialog><dialog id="eqDialog" class="eq-dialog" aria-labelledby="eqTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">AUDIO ENGINE</p><h2 id="eqTitle">Sound output</h2></div><button aria-label="Close sound settings">✕</button></form><div id="eqMount"></div></dialog><dialog id="installHelp" class="eq-dialog install-help" aria-labelledby="installTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">ADD RYTHM TO YOUR DEVICE</p><h2 id="installTitle">Install Rythm</h2></div><button aria-label="Close install instructions">✕</button></form><div id="installInstructions" class="install-instructions"></div></dialog><dialog id="pick"></dialog>
+  <dialog id="eqDialog" class="eq-dialog" aria-labelledby="eqTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">AUDIO ENGINE</p><h2 id="eqTitle">Sound output</h2></div><button aria-label="Close sound settings">✕</button></form><div id="eqMount"></div></dialog><dialog id="installHelp" class="eq-dialog install-help" aria-labelledby="installTitle"><form method="dialog" class="eq-head"><div><p class="eyebrow">ADD RYTHM TO YOUR DEVICE</p><h2 id="installTitle">Install Rythm</h2></div><button aria-label="Close install instructions">✕</button></form><div id="installInstructions" class="install-instructions"></div></dialog><dialog id="pick"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <audio id="audio" preload="metadata"></audio>
   <script type="module" src="./app.js"></script>

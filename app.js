@@ -221,7 +221,19 @@ if(runningInstalled){
  installButton.textContent = 'Installed';
  installButton.disabled = true;
 }
-if('serviceWorker'in navigator){let asked=false;navigator.serviceWorker.register('sw.js').then(reg=>{const offer=()=>{if(reg.waiting&&navigator.serviceWorker.controller){const b=$('#update');b.hidden=false;b.onclick=()=>{asked=true;reg.waiting.postMessage('skip')}}};offer();reg.onupdatefound=()=>reg.installing.addEventListener('statechange',offer)});navigator.serviceWorker.oncontrollerchange=()=>asked&&location.reload()}
+if('serviceWorker' in navigator){
+ let refreshing=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(refreshing)return;
+  refreshing=true;
+  location.reload();
+ });
+ navigator.serviceWorker.register(new URL('./sw.js',import.meta.url),{
+  scope:new URL('./',import.meta.url).pathname,
+  updateViaCache:'none'
+ }).then(reg=>reg.update().catch(()=>{}))
+ .catch(error=>console.error('Rythm service worker registration failed',error));
+}
 addEventListener('hashchange',render);
 lib={...lib,...await tx('kv','readonly',s=>s.get('lib')).catch(()=>null)};
 audio.volume=$('#vol').value=lib.volume;render();load(false,lib.pos);
