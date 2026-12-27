@@ -33,12 +33,29 @@ export class MusicBrainzRateLimiter extends DurableObject {
       this.lastRequestAt = startedAt;
       try { await this.ctx.storage.put('lastRequestAt', startedAt); } catch {}
 
-      return fetch(url, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': this.env.MUSICBRAINZ_USER_AGENT || 'Rythm/1.0 (https://shawnpita.github.io/rythm/)'
-        }
-      });
+      const headers = {
+        Accept: 'application/json',
+        'User-Agent': this.env.MUSICBRAINZ_USER_AGENT || 'Rythm/1.0 (https://shawnpita.github.io/rythm/)'
+      };
+
+      // MusicBrainz can return 503 while its web service is busy or while
+      // shared egress IPs are being throttled. Retry gently inside the
+      // globally serialized Durable Object queue, never in parallel.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const response = await fetch(url, { headers });
+        if (response.status !== 503 && response.status !== 429) return response;
+        if (attempt === 2) return response;
+
+        const retryAfter = response.headers.get('Retry-After');
+        const retrySeconds = retryAfter
+          ? (Number.isFinite(Number(retryAfter))
+              ? Number(retryAfter) * 1000
+              : Math.max(0, Date.parse(retryAfter) - Date.now()))
+          : 0;
+        const backoff = [1800, 3600][attempt];
+        await pause(Math.min(10000, Math.max(backoff, retrySeconds)));
+      }
+      return new Response('MusicBrainz temporarily unavailable.', { status: 503 });
     };
 
     const result = this.queue.then(run);
