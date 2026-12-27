@@ -469,7 +469,9 @@ export function createCassetteStage({ mount, onSelect = () => {} } = {}) {
     renderer.setSize(width, height, false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     camera.aspect = width / height;
-    camera.position.z = width < 600 ? 18.5 : 22.5;
+    const narrowFrame = width / height;
+    const baseDistance = width < 600 ? 18.5 : 22.5;
+    camera.position.z = Math.max(baseDistance, 16.3 / Math.max(.42, narrowFrame));
     camera.fov = width < 600 ? 36 : 37;
     camera.updateProjectionMatrix();
   };
