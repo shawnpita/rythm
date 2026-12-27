@@ -7,9 +7,7 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 - `/jamendo`: forwards safe read-only track-search/chart parameters and adds the Jamendo Client ID from a private Worker secret.
 - `/listenbrainz/lookup`: performs an authenticated recording metadata lookup with one shared ListenBrainz token. It returns MBIDs/metadata only, never audio.
 - `/musicbrainz`: adds the descriptive User-Agent and sends every visitor's lookup through one global SQLite-backed Durable Object queue, spaced at 1.2 seconds per request.
-- `/soundcloud/oembed`: validates a public artist/track URL with SoundCloud's official oEmbed endpoint, returns a validated `w.soundcloud.com/player` URL, and caches it for six hours. No SoundCloud stream URL is extracted or re-hosted.
-- `/youtube/search`: optional official YouTube Data API search. It returns only public, embeddable videos after checking video status and runtime. Results are cached for six hours; enable it by setting the private Worker secret `YOUTUBE_API_KEY`. Playback remains in YouTube's official embedded player.
-- `/youtube-music/search`: a best-effort YouTube Music catalogue metadata route. It does not provide audio and may change because it uses an undocumented web-client interface. Playback remains in YouTube's official embedded player.
+- `/soundcloud/oembed`, `/youtube/search` and `/youtube-music/search` remain legacy compatibility/metadata routes only. The current Rythm client does not call them and does not embed provider players. Do not enable SoundCloud audio streaming in a multi-catalogue player unless SoundCloud has explicitly approved that use for the Rythm app.
 - `/health`: reports configured integrations without revealing secrets. `musicbrainz_global_rate_limiter: true` confirms the shared Durable Object binding is deployed.
 
 ## One-time setup
@@ -42,15 +40,15 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 3. Add it to the Rythm Cloudflare Worker as a Secret named `YOUTUBE_API_KEY`, then deploy the Worker.
 4. Check `/health` for `youtube_data_api: true`.
 
-The official route calls `search.list` and `videos.list`, verifies that a result is public and embeddable, and returns metadata only. The default search quota is 100 `search.list` calls per day; the Worker caches query results for six hours to reduce repeat usage. The actual video is always played by YouTube's official iframe player, which applies YouTube's ads, age/region rules and availability. This route does not extract an audio stream.
+The official route calls `search.list` and `videos.list`, verifies that a result is public and embeddable, and returns metadata only. The default search quota is 100 `search.list` calls per day; the Worker caches query results for six hours to reduce repeat usage. The returned video metadata is not consumed by the current Rythm app. Rythm does not use YouTube video as an audio-only playback source.
 
 ## YouTube Music search notes
 
-The YouTube Music catalogue adapter uses an undocumented web-client search endpoint. It is metadata discovery only, not an official public YouTube Music API, and may change or be rate-limited without notice. Playback remains in YouTube's official embedded player, which may show YouTube branding, region restrictions, ads, or unavailable-video errors. The adapter does not remove ads, bypass Premium, extract media URLs, or defeat DRM. Keep the public search result count modest and cache results; do not add authenticated cookies or private account data.
+The YouTube Music catalogue adapter is retained as legacy metadata code only. The current app does not call it and does not use its videos for playback.
 
 ## Security and terms
 
-- Never commit Jamendo, ListenBrainz or YouTube API credentials into GitHub or `runtime-config.js`.
+- Never commit Jamendo, ListenBrainz, SoundCloud or YouTube API credentials into GitHub or `runtime-config.js`.
 - Confirm Jamendo's current API terms and each track's Creative Commons licence before use or redistribution. Commercial use may require a separate agreement.
 - ListenBrainz is a recording metadata lookup in Rythm, not an audio source.
 - MusicBrainz requests are routed through the Worker with the application's descriptive User-Agent and a single global Durable Object queue. The SQLite-backed Durable Object uses no external database and is available on Cloudflare Workers Free, subject to its published daily request and compute limits.
