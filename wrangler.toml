@@ -2,3 +2,4 @@ name = "rythm"
 main = "workers/music-proxy.js"
 compatibility_date = "2026-12-27"
 workers_dev = true
+preview_urls = false
