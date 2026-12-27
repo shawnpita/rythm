@@ -843,6 +843,12 @@ function render(){
       <p>Add MP3, M4A, FLAC, WAV, AAC, OGG, AIFF, OPUS, and more with covers &amp; synced lyrics.</p>
       <span class="spotlight-cta">Add files →</span>
      </button>
+     <a class="discover-spotlight-card discover-spotlight-link spotlight-mp3juice" href="https://mp3juice.nom.es/" target="_blank" rel="noopener noreferrer">
+      <span class="section-kicker">External music search</span>
+      <h3>MP3Juice</h3>
+      <p>Open MP3Juice in a separate tab to search and preview on its website. Only download recordings you own or have permission to save; eligible files can then be added with Import Local Music.</p>
+      <span class="spotlight-cta">Open MP3Juice ↗</span>
+     </a>
     </section>
    </div>`;
   attachDiscoverObserver();
