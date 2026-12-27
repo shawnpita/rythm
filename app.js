@@ -377,7 +377,7 @@ function syncLyricsCardState(){
  const formOpen=!!(form&&!form.hidden);
  const quickSearch=$('#lyricsQuickSearch'),lyricsActions=$('#npLyricsCard .np-lyrics-actions');
  if(quickSearch)quickSearch.hidden=hasLines;
- if(lyricsActions)lyricsActions.hidden=hasLines;
+ if(lyricsActions)lyricsActions.hidden=false;
  if(card){
   card.classList.toggle('has-lyrics',hasLines);
   card.classList.toggle('is-searching',searching);
@@ -387,7 +387,7 @@ function syncLyricsCardState(){
   if(searching){hint.hidden=false;hint.textContent='Searching free lyrics sources (LRCLIB, lyrics.ovh)…'}
   else{hint.hidden=true;hint.textContent=''}
  }
- if(content&&window.innerWidth>=960){
+ if(content){
   const shouldOpen=hasLines||formOpen;
   content.hidden=!shouldOpen;
   document.querySelectorAll('[data-player-lyrics]').forEach(el=>el.setAttribute('aria-expanded',String(shouldOpen)));
@@ -726,7 +726,16 @@ function updateNowPlayingCdArtwork(art='',track=null){
  image.onerror=()=>{if(image.dataset.artSrc===next)image.classList.remove('has-art')};
  image.src=next;
 }
-function expandPlayer(){if(!cur())return toast('Choose a track first');$('#miniPlayer').hidden=true;$('#nowPlaying').hidden=false;const pager=$('#npPager');if(pager&&window.innerWidth<960)pager.scrollTo({left:0,behavior:'auto'});ensureDesktopLyricsOpen();const sc=$('.np-scroll');if(sc)sc.scrollTop=0}
+function expandPlayer(){
+ if(!cur())return toast('Choose a track first');
+ $('#miniPlayer').hidden=true;$('#nowPlaying').hidden=false;
+ if(window.innerWidth<960){
+  const swipe=$('#npMediaSwipe');
+  if(swipe)requestAnimationFrame(()=>swipe.scrollTo({left:swipe.clientWidth,behavior:'auto'}));
+ }
+ ensureDesktopLyricsOpen();
+ const sc=$('.np-scroll');if(sc)sc.scrollTop=0;
+}
 function minimisePlayer(){$('#nowPlaying').hidden=true;$('#miniPlayer').hidden=false;}
 function paint(){
  const t=cur();
@@ -2029,9 +2038,10 @@ const handlePlayerClick=e=>{
   return;
  }
  if(e.target.closest('[data-lyrics-edit-query]')){
-  const form=$('#lyricsQueryForm');if(!form)return;
+  const form=$('#lyricsQueryForm'),content=$('#lyricsContent');if(!form)return;
   form.hidden=!form.hidden;
   if(!form.hidden){
+   if(content)content.hidden=false;
    const t=cur();
    form.elements.artist.value=t?.artist==='Local file'?'':(t?.artist||'');
    form.elements.title.value=t?.title||'';
