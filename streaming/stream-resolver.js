@@ -7,7 +7,7 @@ function fallbackIdentity(query) {
     rawQuery: parsed.rawQuery || String(query || '').trim(),
     title: String(parsed.title || '').trim(),
     artist: String(parsed.artist || '').trim(),
-    album: '',
+    album: String(parsed.album || '').trim(),
     durationMs: 0,
     isrcs: [],
     coverArtUrl: '',
@@ -42,6 +42,7 @@ function trackFromCandidate(candidate, canonical, candidates) {
     playable: !!url || !!candidate.youtubeVideoId || !!sourceTrack.youtubeVideoId || !!candidate.embedUrl,
     matchScore: candidate.match?.score || 0,
     matchDetails: candidate.match || null,
+    youtubeFallbacks: candidates.filter(item => item.youtubeVideoId || item.track?.youtubeVideoId).map(item => ({ videoId: item.youtubeVideoId || item.track?.youtubeVideoId, title: item.title || item.track?.title || canonical.title, artist: item.artist || item.track?.artist || canonical.artist, durationMs: item.durationMs || 0 })),
     streamCandidates: candidates.map(item => ({
       providerId: item.providerId,
       streamUrl: item.streamUrl,
