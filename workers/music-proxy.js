@@ -144,6 +144,7 @@ export default {
     if (url.pathname === '/health') {
       return json({
         musicbrainz: true,
+        musicbrainz_global_rate_limiter: Boolean(env.MUSICBRAINZ_RATE_LIMITER),
         jamendo: Boolean(env.JAMENDO_CLIENT_ID),
         listenbrainz: Boolean(env.LISTENBRAINZ_USER_TOKEN)
       }, 200, cors, { 'Cache-Control': 'no-store' });
