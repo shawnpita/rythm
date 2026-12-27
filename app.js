@@ -146,6 +146,7 @@ function persistentLibrarySnapshot(){
 const save=()=>tx('kv','readwrite',s=>s.put(persistentLibrarySnapshot(),'lib')).catch(()=>toast('Could not save. Storage may be full.'));
 const cur=()=>lib.queue[lib.index];
 let blobUrl, lists=[], loadId=0;
+let downloadsFolderTimer=null,downloadsFolderBusy=false;
 const soundEffects=createAudioEffects(audio,toast);
 const streamResolver=new StreamResolver({
  identityLookup:(query,options={})=>lookupRecording(query,{
@@ -843,12 +844,32 @@ function render(){
       <p>Add MP3, M4A, FLAC, WAV, AAC, OGG, AIFF, OPUS, and more with covers &amp; synced lyrics.</p>
       <span class="spotlight-cta">Add files →</span>
      </button>
-     <a class="discover-spotlight-card discover-spotlight-link spotlight-mp3juice" href="https://mp3juice.nom.es/" target="_blank" rel="noopener noreferrer">
+     <button type="button" class="discover-spotlight-card spotlight-mp3juice" data-a="show-mp3juice">
       <span class="section-kicker">External music search</span>
       <h3>MP3Juice</h3>
-      <p>Open MP3Juice in a separate tab to search and preview on its website. Only download recordings you own or have permission to save; eligible files can then be added with Import Local Music.</p>
-      <span class="spotlight-cta">Open MP3Juice ↗</span>
-     </a>
+      <p>Open the MP3Juice website inside Discover and use its own search box. If embedding is blocked, use the standalone link below.</p>
+      <span class="spotlight-cta">Open MP3Juice here ↓</span>
+     </button>
+     <button type="button" class="discover-spotlight-card spotlight-downloads" data-a="watch-downloads">
+      <span class="section-kicker">Library automation</span>
+      <h3>Watch Downloads</h3>
+      <p>Choose a folder and Rythm will check it for new audio files, then add them to your Library automatically while the app is open.</p>
+      <span class="spotlight-cta">Connect folder →</span>
+     </button>
+    </section>
+    <section class="discover-mp3juice-section discover-reveal">
+     <div class="shelf-heading">
+      <div><span class="section-kicker">Third-party web search</span><h2>MP3Juice</h2></div>
+      <a class="text-link-btn" href="https://mp3juice.nom.es/" target="_blank" rel="noopener noreferrer">Open standalone ↗</a>
+     </div>
+     <p class="note discover-mp3juice-note">Use the search box inside this embedded website. MP3Juice is still a separate website, so Rythm’s search field cannot inspect or control its results. Only download audio you own or are authorized to save.</p>
+     <details id="mp3juicePanel" class="discover-mp3juice-panel">
+      <summary>Load MP3Juice inside Discover</summary>
+      <div class="discover-mp3juice-frame">
+       <iframe src="https://mp3juice.nom.es/" title="MP3Juice website" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"></iframe>
+      </div>
+      <p class="note">If the panel stays blank, MP3Juice may block being displayed inside another website. <a href="https://mp3juice.nom.es/" target="_blank" rel="noopener noreferrer">Open MP3Juice in a separate tab</a>.</p>
+     </details>
     </section>
    </div>`;
   attachDiscoverObserver();
@@ -1240,8 +1261,8 @@ function fileToCoverDataUrl(file,maxSize=480){
   reader.readAsDataURL(file);
  });
 }
-async function addLocal(files){
- if(!files||!files.length)return;
+async function addLocal(files,{silent=false,refresh=true}={}){
+ if(!files||!files.length)return 0;
  let n=0,skipped=0,dupes=0;
  for(const f of files){
   if(!isSupportedAudioFile(f)){skipped++;continue}
@@ -1253,15 +1274,84 @@ async function addLocal(files){
    const mime=inferAudioMimeType(f);
    const stored=f.type&&f.type.startsWith('audio/')?f:new Blob([f],{type:mime});
    await tx('files','readwrite',s=>s.put(stored,id));
-  }catch{toast('Storage is full');break}
+  }catch{if(!silent)toast('Storage is full');break}
   lib.local.push({id,source:'local',title:b.join(' - ')||base,artist:b.length?a:'Local file',album:'',art:'',file:f.name});
   n++;
  }
  await save();
- if(n)toast(`Added ${n} audio file${n===1?'':'s'}${dupes?` (${dupes} duplicate${dupes===1?'':'s'} skipped)`:''}`);
- else if(dupes)toast('Selected audio file is already in your library.');
- else if(skipped)toast('No supported audio file found. Try MP3, M4A, AAC, WAV, or FLAC.');
- render();
+ if(!silent){
+  if(n)toast(`Added ${n} audio file${n===1?'':'s'}${dupes?` (${dupes} duplicate${dupes===1?'':'s'} skipped)`:''}`);
+  else if(dupes)toast('Selected audio file is already in your library.');
+  else if(skipped)toast('No supported audio file found. Try MP3, M4A, AAC, WAV, or FLAC.');
+ }
+ if(refresh)render();
+ return n;
+}
+async function scanDownloadsFolder({handle:providedHandle=null}={}){
+ if(downloadsFolderBusy)return 0;
+ downloadsFolderBusy=true;
+ try{
+  const handle=providedHandle||await tx('kv','readonly',s=>s.get('downloadsFolderHandle')).catch(()=>null);
+  if(!handle||typeof handle.entries!=='function'||typeof handle.queryPermission!=='function')return 0;
+  const permission=await handle.queryPermission({mode:'read'}).catch(()=> 'denied');
+  if(permission!=='granted')return 0;
+  const incoming=[];
+  for await(const [name,entry] of handle.entries()){
+   if(entry.kind!=='file')continue;
+   try{
+    const file=await entry.getFile();
+    if(!file.size||!isSupportedAudioFile(file))continue;
+    const id=`local:${file.name}:${file.size}:${file.lastModified}`;
+    if(lib.local.some(track=>track.id===id))continue;
+    incoming.push(file);
+   }catch{}
+  }
+  if(!incoming.length)return 0;
+  const added=await addLocal(incoming,{silent:true,refresh:false});
+  if(added){
+   renderTopArtists(lastTrendingTracks);
+   toast(`Automatically added ${added} audio file${added===1?'':'s'} from the watched folder.`);
+  }
+  return added;
+ }finally{
+  downloadsFolderBusy=false;
+ }
+}
+function startDownloadsFolderPolling(handle){
+ if(downloadsFolderTimer)clearInterval(downloadsFolderTimer);
+ downloadsFolderTimer=setInterval(()=>{
+  if(!document.hidden)scanDownloadsFolder({handle}).catch(()=>{});
+ },5000);
+}
+async function startSavedDownloadsFolderSync(){
+ const handle=await tx('kv','readonly',s=>s.get('downloadsFolderHandle')).catch(()=>null);
+ if(!handle||typeof handle.queryPermission!=='function')return;
+ const permission=await handle.queryPermission({mode:'read'}).catch(()=> 'denied');
+ if(permission!=='granted')return;
+ await scanDownloadsFolder({handle});
+ startDownloadsFolderPolling(handle);
+}
+async function enableDownloadsFolderSync(){
+ if(typeof window.showDirectoryPicker!=='function'){
+  toast('Automatic folder sync is not supported in this browser. Use Import Local Music instead.');
+  return;
+ }
+ try{
+  const handle=await window.showDirectoryPicker({mode:'read'});
+  const permission=await handle.requestPermission({mode:'read'});
+  if(permission!=='granted'){
+   toast('Folder access was not granted. Rythm cannot watch it.');
+   return;
+  }
+  await tx('kv','readwrite',s=>s.put(handle,'downloadsFolderHandle'));
+  const added=await scanDownloadsFolder({handle});
+  startDownloadsFolderPolling(handle);
+  toast(added
+   ? `Folder connected. Added ${added} existing audio file${added===1?'':'s'}; new files will sync while Rythm is open.`
+   : 'Folder connected. New audio files will be added automatically while Rythm is open.');
+ }catch(error){
+  if(error?.name!=='AbortError')toast(error?.message||'Could not connect that folder.');
+ }
 }
 async function downloadToLibrary(track,button){
  const permittedSources=new Set(['audius','jamendo','archive','openverse','wikimedia']);
@@ -1768,6 +1858,8 @@ view.onclick=async e=>{
  }
  else if(a==='new'){if(!await newList())return}
  else if(a==='import')return pickFiles(AUDIO_ACCEPT,true,addLocal);
+ else if(a==='watch-downloads')return enableDownloadsFolderSync();
+ else if(a==='show-mp3juice'){const panel=$('#mp3juicePanel');if(panel){panel.open=true;panel.scrollIntoView({behavior:'smooth',block:'start'})}return;}
  else if(a==='backup')return saveFile(new Blob([JSON.stringify({likes:lib.likes,playlists:lib.playlists})],{type:'application/json'}),'rythm-backup.json');
  else if(a==='restore')return pickFiles('.json',false,async([f])=>{try{const d=JSON.parse(await f.text());if(!Array.isArray(d.likes)||!Array.isArray(d.playlists))throw 0;lib.likes=d.likes;lib.playlists=d.playlists.map(p=>({id:String(p.id).replace(/\W/g,''),name:String(p.name),customArt:String(p.customArt||''),tracks:[...p.tracks]}));await save();render();toast('Backup restored')}catch{toast('That is not a Rythm backup')}});
  else if(a==='all'||a==='mix'){if(!p.tracks.length)return;lib.shuffle=a==='mix';return playList(p.tracks,a==='mix'?Math.random()*p.tracks.length|0:0,{fromPlaylist:true})}
@@ -2028,6 +2120,7 @@ document.addEventListener('visibilitychange',()=>{
   const isApple=t.source==='apple-musickit';
   if(isApple&&isAppleMusicPlaying())syncAppleProgress();
  }
+ if(!document.hidden)scanDownloadsFolder().catch(()=>{});
 });
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='Enter'&&e.target.matches('[role=button]'))e.target.click();else if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();P.toggle()}else if(e.shiftKey&&e.key==='ArrowRight')P.next();else if(e.shiftKey&&e.key==='ArrowLeft')P.prev()});
 let deferredInstallPrompt=null;
@@ -2117,4 +2210,4 @@ lib={...lib,...savedLib};
 if(!lib.stats||typeof lib.stats!=='object')lib.stats={};
 for(const key of ['likes','recent','queue'])lib[key]=(Array.isArray(lib[key])?lib[key]:[]).filter(track=>!isTransientTrack(track)&&hasRythmPlayback(track));
 lib.playlists=(Array.isArray(lib.playlists)?lib.playlists:[]).map(playlist=>({...playlist,tracks:(playlist.tracks||[]).filter(track=>!isTransientTrack(track)&&hasRythmPlayback(track))}));
-audio.volume=$('#vol').value=lib.volume;refreshStorageStatus();render();load(false,lib.pos);
+audio.volume=$('#vol').value=lib.volume;refreshStorageStatus();render();load(false,lib.pos);startSavedDownloadsFolderSync().catch(()=>{});
