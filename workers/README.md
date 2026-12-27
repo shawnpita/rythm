@@ -18,16 +18,17 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
    - Root directory: repository root.
    - Build command: leave blank.
    - Deploy command: `npx wrangler deploy`.
-   - Preview builds: disabled for the initial deployment.
+   - Preview builds: disabled.
    - Cloudflare Access protection: disabled; Rythm listeners must be able to reach the public API.
-   Then select **Save and Deploy**. Cloudflare will connect the repository and deploy `workers/music-proxy.js` using the committed Wrangler configuration.
-4. Open the deployed Worker in Cloudflare, then go to **Settings → Variables and Secrets**. Add:
+   Then select **Save and Deploy**. Cloudflare connects the repository and deploys `workers/music-proxy.js` using the committed Wrangler configuration.
+4. The non-secret Worker settings are already defined in `wrangler.toml`:
+   - `MUSICBRAINZ_USER_AGENT` = `Rythm/1.0 (https://shawnpita.github.io/rythm/)`.
+   - `ALLOWED_ORIGIN` = `https://shawnpita.github.io`.
+5. In Cloudflare, open the deployed Worker, then go to **Settings → Variables and Secrets**. Add:
    - Secret `JAMENDO_CLIENT_ID` — required for Jamendo.
    - Secret `LISTENBRAINZ_USER_TOKEN` — optional; enables the shared ListenBrainz identity lookup.
-   - Plain-text variable `MUSICBRAINZ_USER_AGENT` = `Rythm/1.0 (https://shawnpita.github.io/rythm/)`.
-   - Plain-text variable `ALLOWED_ORIGIN` = `https://shawnpita.github.io`.
-5. Copy the deployed Worker URL. It will be on the `workers.dev` domain, with the Worker name `rythm`. The URL is public, not a secret.
-6. Set that URL once in `runtime-config.js` as `PROXY_BASE_URL`. This single public configuration is used by every Rythm visitor.
+   Use the **Secret** type for both. Do not store these values in build variables, GitHub files, or `runtime-config.js`. Select **Deploy** after saving the secrets.
+6. The app-wide public Worker URL is set in `runtime-config.js` as `PROXY_BASE_URL`. Every Rythm visitor uses that same service; no listener needs to configure credentials.
 7. Visit the Worker URL followed by `/health`. It should return `musicbrainz: true`, `jamendo: true` after adding the Jamendo secret, and `listenbrainz: true` only when the optional ListenBrainz token is configured.
 
 ## Security and terms
