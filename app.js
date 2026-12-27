@@ -470,4 +470,6 @@ if('serviceWorker' in navigator){
 }
 addEventListener('hashchange',render);
 lib={...lib,...await tx('kv','readonly',s=>s.get('lib')).catch(()=>null)};
+for(const key of ['likes','recent','queue'])lib[key]=(Array.isArray(lib[key])?lib[key]:[]).filter(track=>!isTransientTrack(track)&&hasRythmPlayback(track));
+lib.playlists=(Array.isArray(lib.playlists)?lib.playlists:[]).map(playlist=>({...playlist,tracks:(playlist.tracks||[]).filter(track=>!isTransientTrack(track)&&hasRythmPlayback(track))}));
 audio.volume=$('#vol').value=lib.volume;render();load(false,lib.pos);
