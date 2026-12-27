@@ -686,6 +686,24 @@ const P={
  queue(){const panel=$('#queue');panel.hidden=!panel.hidden;panel.setAttribute('aria-hidden',String(panel.hidden));if(!panel.hidden)$('#queueItems').focus();paint()},
  equalizer(){if(cur()?.source==='apple-musickit')return toast('Apple Music protects its audio stream from external equalizer processing.');$('#eqDialog').showModal();soundEffects.refresh()}
 };
+function updateNowPlayingCdArtwork(art='',track=null){
+ const image=$('#npCdDiscArt'),cover=$('#npCdCover');
+ if(!image)return;
+ const next=String(art||'').trim();
+ if(cover)cover.setAttribute('aria-label',track?((track.title||'Current song')+' by '+(track.artist||'Unknown artist')+' compact disc'):'Current song compact disc');
+ if(!next){
+  image.dataset.artSrc='';
+  image.removeAttribute('src');
+  image.classList.remove('has-art');
+  return;
+ }
+ if(image.dataset.artSrc===next)return;
+ image.dataset.artSrc=next;
+ image.classList.remove('has-art');
+ image.onload=()=>{if(image.dataset.artSrc===next)image.classList.add('has-art')};
+ image.onerror=()=>{if(image.dataset.artSrc===next)image.classList.remove('has-art')};
+ image.src=next;
+}
 function expandPlayer(){if(!cur())return toast('Choose a track first');$('#miniPlayer').hidden=true;$('#nowPlaying').hidden=false;const pager=$('#npPager');if(pager&&window.innerWidth<960)pager.scrollTo({left:0,behavior:'auto'});ensureDesktopLyricsOpen();const sc=$('.np-scroll');if(sc)sc.scrollTop=0}
 function minimisePlayer(){$('#nowPlaying').hidden=true;$('#miniPlayer').hidden=false;}
 function paint(){
@@ -697,6 +715,7 @@ function paint(){
  if(t){
   $('#meta').innerHTML='<strong>'+esc(t.title)+'</strong><span>'+(t.live?'● LIVE · ':'')+esc(t.artist)+'</span>';
   const safeArt=safeCssUrl(t.art);
+  updateNowPlayingCdArtwork(t.art||'',t);
   $('#art').style.backgroundImage=safeArt?'url("'+safeArt+'")':'';
   $('#npArt').style.backgroundImage=safeArt?'url("'+safeArt+'")':'';
   $('#npTitle').textContent=t.title||'Unknown title';
@@ -717,6 +736,7 @@ function paint(){
  }else{
   $('#npTitle').textContent='Nothing playing';$('#npArtist').textContent='Choose a song to get started';
   $('#npSource').textContent='RYTHM PLAYER';$('#npArt').style.backgroundImage='';$('#art').style.backgroundImage='';
+  updateNowPlayingCdArtwork('',null);
   const editBtn=$('#npEditBtn');if(editBtn)editBtn.disabled=true;
   applyTrackAccent(null);
   if(currentLyrics.trackId)loadLyricsForCurrentTrack(null);
