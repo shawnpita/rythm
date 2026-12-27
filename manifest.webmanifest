@@ -1,5 +1,5 @@
 {
-  "id": "./",
+  "id": "https://shawnpita.github.io/rythm/",
   "name": "Rythm — Music for your rhythm",
   "short_name": "Rythm",
   "start_url": "./",
@@ -46,5 +46,12 @@
     "minimal-ui"
   ],
   "prefer_related_applications": false,
-  "orientation": "any"
+  "orientation": "any",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://shawnpita.github.io/rythm/manifest.webmanifest",
+      "id": "https://shawnpita.github.io/rythm/"
+    }
+  ]
 }
