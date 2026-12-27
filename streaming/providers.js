@@ -59,6 +59,7 @@ async function soundcloudSearch(query) {
       source: 'soundcloud',
       title: String(item.title || ''),
       artist: String(item.artist || 'SoundCloud uploader'),
+      uploader: String(item.uploader || item.artistName || item.artist || 'SoundCloud creator'),
       album: String(item.album || ''),
       art: String(item.artwork || ''),
       durationMs: Number(item.durationMs) || 0,
@@ -66,7 +67,7 @@ async function soundcloudSearch(query) {
       page: String(item.permalink || ''),
       isHls: true,
       isEphemeral: true,
-      attribution: String(item.attribution || ('SoundCloud · uploaded by ' + (item.artist || 'SoundCloud creator'))),
+      attribution: String(item.attribution || ('SoundCloud · uploaded by ' + (item.uploader || item.artist || 'SoundCloud creator'))),
       providerLogo: 'https://developers.soundcloud.com/assets/logo_big_white-a38cb93cd8fa05a93183280f295e13aff1a4ae0945ca2fb0efbe85b82588431e.png'
     }));
   } catch (error) {
