@@ -1811,8 +1811,9 @@ html[data-theme="light"] #miniPlayer #art::after {
   border-top: 1px solid var(--line);
 }
 .setting-row:first-of-type { border-top: 0; padding-top: 4px; }
-.setting-row strong { display: block; font-size: 13.5px; color: var(--text); }
-.setting-row small { display: block; font-size: 12px; color: var(--mute); margin-top: 2px; }
+.setting-row > div > strong { display: block; font-size: 13.5px; color: var(--text); }
+.setting-row small { display: block; font-size: 12px; color: var(--mute); margin-top: 2px; line-height: 1.45; }
+.setting-row small strong { display: inline; font-size: inherit; color: var(--text); }
 
 .segmented {
   display: inline-flex;
@@ -1933,8 +1934,8 @@ html[data-theme="light"] #miniPlayer #art::after {
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
-  height: 92px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.42) 0%, transparent 100%);
+  height: 116px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.22) 55%, transparent 100%);
   pointer-events: none;
 }
 
@@ -3103,6 +3104,8 @@ html[data-theme="light"] .discover-header {
   border-radius: 99px;
   background: rgba(34, 197, 94, 0.18);
   color: #4ade80;
+  white-space: nowrap;
+  flex: none;
 }
 html[data-theme="light"] .chart-live-pill {
   background: rgba(22, 163, 74, 0.14);
@@ -3383,3 +3386,891 @@ html[data-theme="light"] .chart-live-pill {
   .song-edit-cover-row { flex-direction: column; align-items: flex-start; }
   .np-lyrics-search-btn span { display: inline; }
 }
+
+/* ============================================================================
+   Rythm Flow · Ambient Now Playing (Desktop 3-Col + Mobile 3D Cassette Swipe)
+   ============================================================================ */
+.now-playing:not([hidden]) {
+  --np-accent-rgb: 249, 115, 22;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  background: var(--np-bg);
+}
+
+.np-ambient-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 72% at 18% 36%, rgba(var(--np-accent-rgb), 0.34) 0%, transparent 62%),
+    radial-gradient(ellipse 56% 64% at 86% 78%, rgba(var(--np-accent-rgb), 0.24) 0%, transparent 66%),
+    radial-gradient(ellipse 80% 80% at 50% 50%, rgba(12, 12, 18, 0.72) 0%, rgba(7, 7, 11, 0.96) 100%);
+  transition: background 600ms ease;
+}
+html[data-theme="light"] .np-ambient-bg {
+  background:
+    radial-gradient(ellipse 68% 72% at 18% 36%, rgba(var(--np-accent-rgb), 0.26) 0%, transparent 64%),
+    radial-gradient(ellipse 56% 64% at 86% 78%, rgba(var(--np-accent-rgb), 0.18) 0%, transparent 68%),
+    linear-gradient(155deg, rgba(244, 246, 250, 0.92), rgba(226, 232, 240, 0.96));
+}
+
+.np-pager {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.np-cassette-slot {
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.np-pager-dots {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+html[data-theme="light"] .np-pager-dots {
+  background: rgba(255, 255, 255, 0.55);
+}
+.np-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.36);
+  transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1), background 200ms ease;
+}
+html[data-theme="light"] .np-dot {
+  background: rgba(15, 23, 42, 0.28);
+}
+.np-dot.active {
+  width: 22px;
+  background: var(--np-accent);
+}
+
+/* Search-first lyrics bar (compact until lyrics are found) */
+.np-lyrics-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 6px 5px 14px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 200ms ease;
+}
+html[data-theme="light"] .np-lyrics-search-bar {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.np-lyrics-search-bar:focus-within {
+  border-color: rgba(var(--np-accent-rgb), 0.72);
+  box-shadow: 0 0 0 3px rgba(var(--np-accent-rgb), 0.18);
+  background: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="light"] .np-lyrics-search-bar:focus-within {
+  background: rgba(255, 255, 255, 0.92);
+}
+.np-lyrics-search-bar > svg {
+  flex: none;
+  opacity: 0.72;
+}
+.np-lyrics-search-bar input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 6px 0;
+}
+.np-lyrics-search-bar input::placeholder {
+  color: var(--mute);
+  opacity: 0.85;
+}
+.np-lyrics-search-bar .np-lyrics-search-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 99px;
+  background: rgba(var(--np-accent-rgb), 0.9);
+  border: 0;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.np-lyrics-search-bar .np-lyrics-search-btn:hover {
+  filter: brightness(1.08);
+  background: rgba(var(--np-accent-rgb), 1);
+  color: #fff;
+}
+.np-lyrics-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lyrics-status-hint {
+  font-size: 12.5px;
+  color: var(--mute);
+  text-align: center;
+  padding: 8px 6px 0;
+}
+
+/* Desktop >= 960px: Top-Left Artwork + Bottom-Left Controls · Center 3D Cassette · Right Search-First Ambient Lyrics */
+@media (min-width: 960px) {
+  .now-playing:not([hidden]) {
+    padding: 0;
+    backdrop-filter: blur(34px) saturate(140%);
+    -webkit-backdrop-filter: blur(34px) saturate(140%);
+  }
+  .np-pager {
+    display: grid;
+    grid-template-columns: minmax(310px, 372px) minmax(300px, 1.05fr) minmax(310px, 430px);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: clamp(20px, 3vw, 48px);
+    padding: clamp(22px, 3.4vh, 38px) clamp(26px, 3.6vw, 56px);
+    overflow: hidden;
+  }
+
+  /* Column 1: Artwork anchored TOP-LEFT, Player Control Panel anchored BOTTOM-LEFT */
+  .np-page-player {
+    grid-column: 1;
+    width: 100%;
+    max-width: 372px;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    justify-self: start;
+    align-self: stretch;
+  }
+  .np-page-player .np-artwork-stage {
+    aspect-ratio: 1 / 1;
+    width: min(100%, calc(100dvh - 300px));
+    max-width: 372px;
+    height: auto;
+    min-height: 200px;
+    flex: 0 1 auto;
+    align-self: flex-start;
+    border-radius: 26px;
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.44), 0 0 80px rgba(var(--np-accent-rgb), 0.16);
+  }
+  .np-page-player .np-sheet {
+    margin-top: auto;
+    flex: none;
+    width: 100%;
+    padding: 18px 20px 16px;
+    gap: 12px;
+    border-radius: 24px;
+    background: rgba(16, 16, 22, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.28);
+  }
+  html[data-theme="light"] .np-page-player .np-sheet {
+    background: rgba(255, 255, 255, 0.70);
+    border-color: rgba(15, 23, 42, 0.12);
+  }
+  .np-page-player .np-track-meta strong { font-size: 18px; }
+  .np-page-player .np-controls button.np-play { height: 46px; }
+  .np-page-player .np-tools button { min-height: 32px; font-size: 10.5px; }
+
+  /* Column 2: Real 3D Cassette Deck dead center on desktop */
+  .np-page-cassette {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    justify-self: center;
+    width: 100%;
+    height: auto;
+    padding: 0;
+    overflow: visible;
+  }
+  .np-page-cassette .cassette-topbar,
+  .np-page-cassette .cassette-lyrics-wrap {
+    display: none !important;
+  }
+  .np-page-cassette .cassette-stage {
+    width: 100%;
+    max-width: 420px;
+    padding: 12px;
+  }
+  .np-page-cassette .cassette-deck {
+    width: min(390px, 100%);
+    transform: rotateX(9deg) rotateY(-5deg);
+  }
+  .np-page-cassette .cassette-deck.is-playing {
+    transform: rotateX(5deg) rotateY(2deg);
+  }
+
+  /* Column 3: Search-only bar by default -> tall ambient lyrics viewport when lyrics are found */
+  #npLyricsCard.np-lyrics {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+    width: 100%;
+    max-width: 430px;
+    max-height: calc(100dvh - 56px);
+    display: flex;
+    flex-direction: column;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0;
+    overflow: visible;
+  }
+  #npLyricsCard.np-lyrics.has-lyrics {
+    align-self: stretch;
+    height: 100%;
+    justify-content: flex-start;
+  }
+  #npLyricsCard .np-lyrics-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 0;
+    margin: 0;
+    border-bottom: 0;
+    flex: none;
+  }
+  #npLyricsCard:not(.has-lyrics) .np-lyrics-meta-bar,
+  #npLyricsCard:not(.has-lyrics) .np-lyrics-expand {
+    display: none !important;
+  }
+  #npLyricsCard.has-lyrics .np-lyrics-bar {
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  }
+  html[data-theme="light"] #npLyricsCard.has-lyrics .np-lyrics-bar {
+    border-bottom-color: rgba(15, 23, 42, 0.10);
+  }
+  #npLyricsCard .lyrics-source-label {
+    margin-left: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #npLyricsCard .lyrics-status-hint {
+    text-align: left;
+    padding: 8px 14px 0;
+  }
+  #npLyricsCard.has-query-open #lyricsContent {
+    padding: 12px 0 0;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  #npLyricsCard #lyricsContent {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding: 36px 4px 56px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
+  }
+  #npLyricsCard #lyricsContent[hidden] { display: none !important; }
+  #npLyricsCard #lyricsContent::-webkit-scrollbar { display: none; }
+  #npLyricsCard .lyrics-lines {
+    gap: 6px;
+    padding: 18px 0 42px;
+  }
+  #npLyricsCard .lyric-line {
+    font-family: var(--font-display);
+    font-size: 19px;
+    line-height: 1.48;
+    padding: 7px 6px;
+    text-align: left;
+    color: rgba(255, 255, 255, 0.40);
+    background: transparent !important;
+    transform-origin: left center;
+  }
+  html[data-theme="light"] #npLyricsCard .lyric-line {
+    color: rgba(15, 23, 42, 0.40);
+  }
+  #npLyricsCard .lyric-line.past {
+    color: rgba(255, 255, 255, 0.28);
+  }
+  html[data-theme="light"] #npLyricsCard .lyric-line.past {
+    color: rgba(15, 23, 42, 0.28);
+  }
+  #npLyricsCard .lyric-line.active {
+    font-size: 25px;
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 2px 26px rgba(var(--np-accent-rgb), 0.58);
+    transform: translateX(4px) scale(1.015);
+    background: transparent !important;
+  }
+  html[data-theme="light"] #npLyricsCard .lyric-line.active {
+    color: #0f172a;
+    text-shadow: 0 2px 22px rgba(var(--np-accent-rgb), 0.35);
+  }
+  .np-pager-dots {
+    display: none !important;
+  }
+}
+
+/* Mobile & Tablet < 960px: Horizontal Scroll-Snap Pager (Player <-> 3D Cassette) */
+@media (max-width: 959px) {
+  .np-pager {
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .np-pager::-webkit-scrollbar { display: none; }
+  .np-cassette-slot { display: none; }
+
+  .np-page-player {
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 54px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .np-page-player > .np-artwork-stage,
+  .np-page-player > .np-sheet {
+    width: min(100%, 440px);
+  }
+
+  /* On mobile, hide floating right-column lyrics block so Page 1 matches Music App Ui&Ux.jpeg cleanly;
+     full synced lyrics live below Page 1 peek bar and full-bleed inside Page 2 Cassette view! */
+  #npLyricsCard.np-lyrics {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(env(safe-area-inset-bottom) + 24px);
+    max-width: 440px;
+    margin: 0 auto;
+    z-index: 4;
+    display: none;
+  }
+  .np-page-player:not(:focus-within) ~ #npLyricsCard.np-lyrics {
+    display: none;
+  }
+
+  .np-page-cassette {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding: calc(env(safe-area-inset-top) + 12px) 18px calc(env(safe-area-inset-bottom) + 34px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    overflow: hidden;
+  }
+  .cassette-topbar {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cassette-kicker {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    color: var(--text-soft);
+  }
+}
+
+/* 3D Cassette Deck (Dynamic Resonant Artwork Tint + Spinning Reels) */
+.cassette-stage {
+  flex: none;
+  width: 100%;
+  max-width: 340px;
+  display: grid;
+  place-items: center;
+  perspective: 980px;
+  padding: 6px 0;
+}
+
+.cassette-deck {
+  width: min(320px, 84vw);
+  aspect-ratio: 1.62 / 1;
+  transform-style: preserve-3d;
+  transform: rotateX(10deg) rotateY(-4deg);
+  transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: cassetteFloat 6s ease-in-out infinite;
+}
+.cassette-deck.is-playing {
+  transform: rotateX(6deg) rotateY(2deg);
+}
+@keyframes cassetteFloat {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -4px; }
+}
+
+.cassette-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px 26px;
+  border-radius: 16px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 40%, rgba(0, 0, 0, 0.45) 100%),
+    rgba(var(--np-accent-rgb), 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.52),
+    0 10px 0 rgba(0, 0, 0, 0.34),
+    0 0 60px rgba(var(--np-accent-rgb), 0.38),
+    inset 0 2px 4px rgba(255, 255, 255, 0.32);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.cassette-label {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: rgba(12, 12, 16, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.cassette-label-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.72;
+  filter: saturate(1.15);
+}
+.cassette-label-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.38) 0%, rgba(0, 0, 0, 0.78) 100%);
+}
+.cassette-label-top,
+.cassette-label-meta {
+  position: relative;
+  z-index: 1;
+}
+.cassette-label-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.92);
+}
+.cassette-side {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.cassette-label-meta strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cassette-label-meta span {
+  display: block;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cassette-window {
+  position: relative;
+  height: 44px;
+  margin-top: 8px;
+  padding: 0 22px;
+  border-radius: 8px;
+  background: rgba(6, 7, 10, 0.84);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cassette-tape-bridge {
+  flex: 1;
+  height: 12px;
+  margin: 0 10px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0 4px, transparent 4px 8px), rgba(34, 24, 20, 0.9);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.cassette-reel {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#d8dde6 0 22deg, #1b1e26 22deg 60deg);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
+}
+.reel-hub {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #0d0f14;
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+}
+.cassette-deck.is-playing .cassette-reel {
+  animation: reelSpin 2.6s linear infinite;
+}
+@keyframes reelSpin {
+  to { transform: rotate(360deg); }
+}
+
+.cassette-screws span {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #eef2f6, #525866);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+.cassette-screws span:nth-child(1) { top: 6px; left: 7px; }
+.cassette-screws span:nth-child(2) { top: 6px; right: 7px; }
+.cassette-screws span:nth-child(3) { bottom: 6px; left: 7px; }
+.cassette-screws span:nth-child(4) { bottom: 6px; right: 7px; }
+
+.cassette-chin {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68%;
+  height: 18px;
+  background: rgba(0, 0, 0, 0.34);
+  clip-path: polygon(8% 0, 92% 0, 100% 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+}
+.cassette-chin span {
+  width: 9px;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Downward-Flowing Synced Lyrics under the Mobile 3D Cassette */
+.cassette-lyrics-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 390px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 12px 6px 42px;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 76%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 76%, transparent 100%);
+}
+.cassette-lyrics-wrap::-webkit-scrollbar { display: none; }
+.cassette-lyrics-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.cassette-lyrics-btn {
+  margin-top: 6px;
+  padding: 9px 18px;
+  border-radius: 99px;
+  background: rgba(var(--np-accent-rgb), 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+html[data-theme="light"] .cassette-lyrics-btn {
+  background: rgba(var(--np-accent-rgb), 0.18);
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #0f172a;
+}
+.cassette-lyrics-lines .lyric-line {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.44);
+  padding: 4px 8px;
+  background: transparent !important;
+}
+html[data-theme="light"] .cassette-lyrics-lines .lyric-line {
+  color: rgba(15, 23, 42, 0.42);
+}
+.cassette-lyrics-lines .lyric-line.past {
+  opacity: 0.34;
+}
+.cassette-lyrics-lines .lyric-line.active {
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 2px 22px rgba(var(--np-accent-rgb), 0.55);
+  transform: scale(1.03);
+}
+html[data-theme="light"] .cassette-lyrics-lines .lyric-line.active {
+  color: #0f172a;
+}
+
+/* Discover Top 10 Compact Stacked Card Deck */
+.discover-top10-list.is-stacked {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 2px 14px;
+}
+.discover-stack-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  margin-top: -16px;
+  z-index: calc(1 + var(--stack-i, 0));
+  transform: scale(calc(0.96 + (var(--stack-i, 0) * 0.004)));
+  opacity: 0.86;
+  transition:
+    margin 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 200ms ease,
+    box-shadow 260ms ease,
+    border-color 200ms ease,
+    background 200ms ease;
+}
+.discover-stack-card:first-child { margin-top: 0; }
+.discover-stack-card .discover-rank-actions {
+  opacity: 0.45;
+  transform: scale(0.92);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.discover-stack-card.is-active,
+.discover-stack-card:hover,
+.discover-stack-card:focus-within {
+  margin-top: 8px;
+  margin-bottom: 22px;
+  z-index: 25;
+  transform: scale(1.015) translateY(-2px);
+  opacity: 1;
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.36);
+}
+.discover-stack-card.is-active:first-child { margin-top: 0; }
+.discover-stack-card.is-active:last-child { margin-bottom: 0; }
+.discover-stack-card.is-active .discover-rank-actions,
+.discover-stack-card:hover .discover-rank-actions {
+  opacity: 1;
+  transform: scale(1);
+}
+.stack-play-btn {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  background: var(--cta-bg) !important;
+  color: var(--cta-ink) !important;
+  font-size: 12px !important;
+  display: grid;
+  place-items: center;
+}
+.rank-source-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+  vertical-align: middle;
+}
+html[data-theme="light"] .rank-source-pill {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+/* Queue Header Actions + Rythm Flow Button + Genre Sync Popup */
+.queue-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.queue-header-actions > button:last-child {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 22px;
+  background: var(--surface);
+  color: var(--text);
+}
+.queue-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  white-space: nowrap;
+}
+.queue-sync-btn:hover { opacity: 0.9; }
+.queue-flow-note {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-soft);
+  background: rgba(34, 197, 94, 0.10);
+  border: 1px solid rgba(34, 197, 94, 0.22);
+}
+.genre-sync-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+.genre-sync-list button {
+  margin: 0 !important;
+  text-align: left;
+}
+
+/* Playlist Organise Controls */
+.pl-order-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pl-order-section > span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.pl-order-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#pick .pl-order-row button {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+/* Settings Storage Meter & Update Button Row */
+.storage-meter {
+  height: 6px;
+  width: 100%;
+  border-radius: 99px;
+  background: var(--surface-hover);
+  overflow: hidden;
+  margin: 4px 0 12px;
+}
+.storage-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width 320ms ease;
+}
+.update-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-banner-btn {
+  background: #22c55e !important;
+  color: #052e16 !important;
+}
+

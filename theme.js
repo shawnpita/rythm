@@ -27,7 +27,11 @@ export function getNextThemeMode(currentMode) {
 }
 
 export function getPlaylistCoverArt(playlist) {
-  if (!playlist || !Array.isArray(playlist.tracks)) return '';
+  if (!playlist) return '';
+  if (typeof playlist.customArt === 'string' && playlist.customArt.trim()) {
+    return playlist.customArt.trim();
+  }
+  if (!Array.isArray(playlist.tracks)) return '';
   for (const track of playlist.tracks) {
     if (track && typeof track.art === 'string' && track.art.trim()) {
       return track.art.trim();

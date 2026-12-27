@@ -1,14 +1,13 @@
-const CACHE='rythm-v30-lyrics-discover-icon';
+const CACHE='rythm-v32-np-cassette-center';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
- './','./index.html','./style.css','./app.js','./theme.js','./lyrics.js','./providers.js','./audio-effects.js',
+ './','./index.html','./style.css','./app.js','./theme.js','./lyrics.js','./rythm-engine.js','./providers.js','./audio-effects.js',
  './streaming/matching.js','./streaming/providers.js','./streaming/stream-resolver.js','./streaming/apple-music.js',
  './identity/recording-lookup.js','./runtime-config.js','./manifest.webmanifest','./rythm-icon-192.png','./rythm-icon.png','./rythm-icon-maskable.png','./apple-touch-icon.png'
 ];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
  await cache.addAll(SHELL.map(path=>new Request(new URL(path,ROOT),{cache:'reload'})));
- await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const keys=await caches.keys();

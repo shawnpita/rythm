@@ -1,12 +1,17 @@
 export const AUTO_LYRICS_STORAGE_KEY = 'rythm.autoLyrics.v1';
 
-const AUDIO_EXT_RE = /\.(mp3|m4a|m4b|aac|wav|flac|ogg|oga|opus|webm|aiff|aif|caf|alac|amr|wma)$/i;
+const AUDIO_EXT_RE = /\.(mp3|mpga|mpeg|m4a|m4b|m4p|m4r|aac|wav|wave|flac|ogg|oga|opus|webm|aiff|aif|aifc|caf|alac|amr|awb|wma|3gp|3ga|ac3|mp4|spx)$/i;
 const AUDIO_MIME_BY_EXT = {
   mp3: 'audio/mpeg',
+  mpga: 'audio/mpeg',
+  mpeg: 'audio/mpeg',
   m4a: 'audio/mp4',
   m4b: 'audio/mp4',
+  m4p: 'audio/mp4',
+  m4r: 'audio/mp4',
   aac: 'audio/aac',
   wav: 'audio/wav',
+  wave: 'audio/wav',
   flac: 'audio/flac',
   ogg: 'audio/ogg',
   oga: 'audio/ogg',
@@ -14,10 +19,17 @@ const AUDIO_MIME_BY_EXT = {
   webm: 'audio/webm',
   aiff: 'audio/aiff',
   aif: 'audio/aiff',
+  aifc: 'audio/aiff',
   caf: 'audio/x-caf',
   alac: 'audio/mp4',
   amr: 'audio/amr',
-  wma: 'audio/x-ms-wma'
+  awb: 'audio/amr-wb',
+  wma: 'audio/x-ms-wma',
+  '3gp': 'audio/3gpp',
+  '3ga': 'audio/3gpp',
+  ac3: 'audio/ac3',
+  mp4: 'audio/mp4',
+  spx: 'audio/ogg'
 };
 
 export function isSupportedAudioFile(file) {
