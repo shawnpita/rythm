@@ -34,10 +34,9 @@ export function tokenSimilarity(a = '', b = '') {
 
 export function scoreCandidate(recording, candidate, options = {}) {
   const artistProvided = !!String(recording.artist || '').trim();
-  const titleScore = tokenSimilarity(
-    recording.title,
-    artistProvided ? candidate.title : [candidate.title, candidate.artist].filter(Boolean).join(' ')
-  );
+  const directTitleScore = tokenSimilarity(recording.title, candidate.title);
+  const combinedTitleScore = tokenSimilarity(recording.title, [candidate.title, candidate.artist].filter(Boolean).join(' '));
+  const titleScore = artistProvided ? directTitleScore : Math.max(directTitleScore, combinedTitleScore);
   const artistScore = artistProvided ? tokenSimilarity(recording.artist, candidate.artist) : 1;
   const expectedIsrcs = (recording.isrcs || []).map(value => String(value).toUpperCase());
   const candidateIsrc = String(candidate.isrc || '').toUpperCase();

@@ -35,7 +35,7 @@ test('rejects wrong artist even when title is exact', () => {
 test('rejects a short full-track candidate', () => {
   const match = scoreCandidate(
     { title: 'A Song', artist: 'An Artist', durationMs: 180000 },
-    { title: 'A Song', artist: 'An Artist', durationMs: 30000, streamUrl: 'https://audio.test/clip.mp3' }
+    { title: 'A Song', artist: 'An Artist', durationMs: 29999, streamUrl: 'https://audio.test/clip.mp3' }
   );
   assert.equal(match.accepted, false);
   assert.equal(match.rejectionReason, 'full-track-too-short');

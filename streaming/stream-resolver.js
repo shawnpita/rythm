@@ -81,7 +81,17 @@ export class StreamResolver {
         const results = await provider.search(providerQuery, canonical);
         let acceptedFromProvider = 0;
         for (const candidate of results || []) {
-          const match = scoreCandidate(canonical, candidate);
+          const sourceTrack = candidate.track || {};
+          const matchCandidate = {
+            ...sourceTrack,
+            ...candidate,
+            title: candidate.title || sourceTrack.title || '',
+            artist: candidate.artist || sourceTrack.artist || '',
+            streamUrl: candidate.streamUrl || sourceTrack.url || '',
+            durationMs: candidate.durationMs || sourceTrack.durationMs || 0,
+            isrc: candidate.isrc || sourceTrack.isrc || ''
+          };
+          const match = scoreCandidate(canonical, matchCandidate);
           candidate.match = match;
           if (!match.accepted) {
             this.onReject({ providerId: provider.id, candidate, reason: match.rejectionReason, match });
@@ -118,7 +128,17 @@ export class StreamResolver {
       try {
         const results = await this.previewProvider.search(providerQuery, canonical);
         previews = (results || []).map(candidate => {
-          const match = scoreCandidate(canonical, candidate);
+          const sourceTrack = candidate.track || {};
+          const matchCandidate = {
+            ...sourceTrack,
+            ...candidate,
+            title: candidate.title || sourceTrack.title || '',
+            artist: candidate.artist || sourceTrack.artist || '',
+            streamUrl: candidate.streamUrl || sourceTrack.url || '',
+            durationMs: candidate.durationMs || sourceTrack.durationMs || 0,
+            isPreview: candidate.isPreview === true || sourceTrack.isPreview === true || sourceTrack.source === 'apple-preview'
+          };
+          const match = scoreCandidate(canonical, matchCandidate);
           candidate.match = match;
           return candidate;
         }).filter(candidate => candidate.match.accepted)

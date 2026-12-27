@@ -4,6 +4,11 @@ import {
 
 function candidateFromTrack(track, providerId, providerPriority) {
   return {
+    title: track.title || '',
+    artist: track.artist || '',
+    album: track.album || '',
+    art: track.art || '',
+    id: track.id || '',
     providerId,
     streamUrl: track.url || '',
     durationMs: Number(track.durationMs) || (Number(track.duration) ? Math.round(Number(track.duration) * 1000) : null),
