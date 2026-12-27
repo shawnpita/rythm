@@ -64,6 +64,7 @@ ListenBrainz recent listening history and MusicBrainz recording metadata provide
 
 ### Search latency and alternate versions
 
+- **SoundCloud** — the Worker validates title/artist URL candidates with SoundCloud's official oEmbed endpoint; the official widget handles playback. A direct result is only returned when SoundCloud confirms that URL can be embedded. Public tracks still depend on creator embed permissions, regional availability and SoundCloud's terms for aggregator services.
 - Identity metadata is requested in parallel with the playable catalogues and has a short time budget. A slow MusicBrainz/ListenBrainz response no longer delays the first catalogue results.
 - Providers fail independently. The catalogue fan-out has a 4.5-second provider deadline; identity metadata has a 1.8-second budget in parallel, and the Apple preview fallback is capped at 2.5 seconds and only runs if neither exact tracks nor alternate versions were found. Search responses are cached in memory for 90 seconds (empty results for 15 seconds), and identical requests share one in-flight search.
 - Exact recordings remain separate from alternate edits. Remixes, covers, live versions, acoustic takes, instrumental arrangements, slowed/reverb and sped-up/TikTok-style edits appear in **Other versions & edits** when the title/artist evidence is strong enough. They are not labelled as the original studio master.
