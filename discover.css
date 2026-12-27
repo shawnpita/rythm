@@ -386,3 +386,61 @@ a.discover-spotlight-link p {
 a.discover-spotlight-link .spotlight-cta {
   margin-top: auto;
 }
+
+/* Embedded third-party music-search surface and local folder auto-import. */
+.discover-mp3juice-section {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--glass-border);
+  border-radius: 26px;
+  background: linear-gradient(150deg, var(--glass-bg-elevated), var(--glass-bg));
+  box-shadow: var(--glass-shadow);
+}
+.discover-mp3juice-section .shelf-heading { margin-bottom: 10px; }
+.discover-mp3juice-note { max-width: 850px; line-height: 1.55; }
+.discover-mp3juice-panel {
+  overflow: hidden;
+  border: 1px solid var(--glass-border-strong, var(--glass-border));
+  border-radius: 18px;
+  background: var(--glass-bg-elevated);
+}
+.discover-mp3juice-panel > summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 16px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 750;
+  list-style-position: inside;
+}
+.discover-mp3juice-panel[open] > summary {
+  border-bottom: 1px solid var(--glass-border);
+}
+.discover-mp3juice-frame {
+  width: 100%;
+  height: min(76vh, 820px);
+  min-height: 620px;
+  background: #fff;
+}
+.discover-mp3juice-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.discover-mp3juice-panel > .note {
+  padding: 0 15px 12px;
+  margin: 10px 0 0;
+}
+.discover-mp3juice-panel > .note a {
+  color: var(--accent);
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .discover-mp3juice-section { padding: 14px 11px; border-radius: 20px; }
+  .discover-mp3juice-frame { height: 72vh; min-height: 560px; }
+  .discover-mp3juice-panel > summary { padding: 0 12px; }
+}
