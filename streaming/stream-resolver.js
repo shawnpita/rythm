@@ -2,6 +2,7 @@ import {
   compareCandidates,
   scoreCandidate,
   scoreRelatedVersion,
+  scorePlatformAlternative,
   normalizeMusicText,
   parseMusicQuery
 } from './matching.js';
@@ -249,6 +250,16 @@ export class StreamResolver {
           exactCandidates.push(candidate);
           acceptedCount++;
         } else {
+          const platformAlternative = scorePlatformAlternative(canonical, matchCandidate);
+          if (platformAlternative.accepted) {
+            candidate.versionType = platformAlternative.version.label;
+            candidate.versionCode = platformAlternative.version.code;
+            candidate.match = { ...platformAlternative, originalMatch: match };
+            candidate.providerPriority = provider.priority;
+            relatedCandidates.push(candidate);
+            relatedCount++;
+            continue;
+          }
           this.onReject({
             providerId: provider.id,
             candidate,
