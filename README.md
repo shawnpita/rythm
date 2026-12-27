@@ -72,6 +72,10 @@ ListenBrainz recent listening history and MusicBrainz recording metadata provide
 - Explicit 30-second previews are accepted only in the preview fallback stage.
 - Stream errors advance to the next verified candidate. Media Session exposes play/pause, previous/next and seek actions where the browser/OS supports them.
 
+### Official platform players for mainstream releases
+
+The Search page also accepts a public YouTube, SoundCloud or Spotify URL, plus a Bandcamp `EmbeddedPlayer` URL. Rythm embeds the platform's official player rather than extracting its media URL. This can make a full mainstream recording playable when an artist, label or platform has made that release available to the listener. YouTube's player handles its own ads and regional restrictions; SoundCloud respects the creator's embed/playback permissions; Spotify controls playback based on the account and region; Bandcamp follows the artist's listening settings. These embeds are not direct Rythm audio streams, do not enter Rythm's queue/equalizer, and do not bypass subscriptions, private tracks, DRM or regional controls. Users can search the platform from the external catalogue links, then paste the selected public track/video URL into **Play from an official platform**. Bandcamp requires the URL from the album's Share/Embed code.
+
 ### Attribution, licensing and exclusions
 
 Rythm only plays direct media URLs returned by listed catalogues. Provider/creator attribution and licence URLs are retained with each result. Download controls appear only when a provider exposes a specific download permission. Full-length access to every mainstream commercial recording cannot be provided through free public APIs: labels and services control those rights. Spotify/YouTube/SoundCloud search links are not audio streams. FMA's public developer notice disallows hotlinking and unapproved search scraping, so it is not used as a streaming provider. No MP3Juice-style scraping, unofficial downloader or DRM bypass is used.
