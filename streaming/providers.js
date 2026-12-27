@@ -34,13 +34,33 @@ async function getJSON(url, timeout = 18000) {
   return response.json();
 }
 
-async function youtubeMusicSearch(query) {
+async function youtubeMusicSearch(query, identity = {}) {
   const proxyValue = String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim();
   const proxy = proxyValue.endsWith('/') ? proxyValue.slice(0, -1) : proxyValue;
   if (!proxy) return [];
-  const params = new URLSearchParams({ q: query, limit: '18' });
-  const data = await getJSON(proxy + '/youtube-music/search?' + params, 18000);
-  return (data.results || []).filter(item => item.videoId && item.isAvailable !== false).map(item => ({
+  const title = String(identity.title || '').trim();
+  const artist = String(identity.artist || '').trim();
+  const variants = [...new Set([
+    [artist, title].filter(Boolean).join(' '),
+    [title, artist].filter(Boolean).join(' '),
+    String(query || '').trim()
+  ].filter(Boolean))].slice(0, artist && title ? 2 : 1);
+  const settled = await Promise.allSettled(variants.map(async q => {
+    const params = new URLSearchParams({ q, limit: '14' });
+    const data = await getJSON(proxy + '/youtube-music/search?' + params, 18000);
+    return data.results || [];
+  }));
+  const failed = settled.filter(item => item.status === 'rejected').length;
+  const results = settled.flatMap(item => item.status === 'fulfilled' ? item.value : []);
+  if (!results.length && failed === settled.length) {
+    throw settled.find(item => item.status === 'rejected')?.reason || new Error('YouTube Music catalogue unavailable');
+  }
+  const seen = new Set();
+  return results.filter(item => {
+    if (!item.videoId || item.isAvailable === false || seen.has(item.videoId)) return false;
+    seen.add(item.videoId);
+    return true;
+  }).slice(0, 24).map(item => ({
     id: 'youtube:' + item.videoId,
     source: 'youtube',
     title: item.title || '',
@@ -64,7 +84,7 @@ export function createStreamProviders() {
     { id: 'archive', priority: 2, search: async query => (await archiveMusic.search(query)).map(t => candidateFromTrack(t, 'archive', 2)) },
     { id: 'openverse', priority: 3, search: async query => (await openverseAudio.search(query)).map(t => candidateFromTrack(t, 'openverse', 3)) },
     { id: 'wikimedia', priority: 4, search: async query => (await wikimediaAudio.search(query)).map(t => candidateFromTrack(t, 'wikimedia', 4)) },
-    { id: 'youtube', priority: 5, search: async query => (await youtubeMusicSearch(query)).map(track => ({
+    { id: 'youtube', priority: 5, search: async (query, identity) => (await youtubeMusicSearch(query, identity)).map(track => ({
       ...candidateFromTrack(track, 'youtube', 5),
       youtubeVideoId: track.youtubeVideoId,
       track
