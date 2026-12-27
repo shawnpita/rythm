@@ -62,7 +62,22 @@ async function mountYouTubePlayer(videoId,loadToken,autoplay=true){
      try{if('mediaSession'in navigator)navigator.mediaSession.playbackState=ytPlaying?'playing':'paused'}catch{}
      paint();
     },
-    onError:()=>{ytPlaying=false;toast('This video is unavailable. Choose another matching result.');paint()}
+    onError:()=>{
+     ytPlaying=false;
+     const track=cur();
+     const alternatives=(track?.youtubeFallbacks||[]).filter(item=>item.videoId&&item.videoId!==track.youtubeVideoId);
+     const next=alternatives[0];
+     if(next){
+      track.youtubeVideoId=next.videoId;
+      if(next.title)track.title=next.title;
+      if(next.artist)track.artist=next.artist;
+      toast('Trying another matching official version…');
+      mountYouTubePlayer(next.videoId,loadId,true);
+      return;
+     }
+     toast('This video is unavailable or restricted. Try another matching result.');
+     paint();
+    }
    }
   });
  }catch(error){
