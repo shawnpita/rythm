@@ -25,13 +25,40 @@ function candidateFromTrack(track, providerId, providerPriority) {
   };
 }
 
+async function youtubeMusicSearch(query) {
+  const proxy = String(window.RYTHM_CONFIG?.PROXY_BASE_URL || '').trim().replace(/\\/$/, '');
+  if (!proxy) return [];
+  const params = new URLSearchParams({ q: query, limit: '18' });
+  const data = await getJSON(proxy + '/youtube-music/search?' + params, 18000);
+  return (data.results || []).filter(item => item.videoId && item.isAvailable !== false).map(item => ({
+    id: 'youtube:' + item.videoId,
+    source: 'youtube',
+    title: item.title || '',
+    artist: item.artist || '',
+    album: item.album || '',
+    art: item.art || '',
+    duration: Number(item.duration) || 0,
+    durationMs: Number(item.durationMs) || (Number(item.duration) ? Number(item.duration) * 1000 : null),
+    youtubeVideoId: item.videoId,
+    page: 'https://www.youtube.com/watch?v=' + encodeURIComponent(item.videoId),
+    attribution: 'Official YouTube embedded playback',
+    quality: 0,
+    isPreview: false
+  }));
+}
+
 export function createStreamProviders() {
   return [
     { id: 'audius', priority: 0, search: async query => (await audius.search(query)).map(t => candidateFromTrack(t, 'audius', 0)) },
     { id: 'jamendo', priority: 1, search: async query => (await jamendo.search(query)).map(t => candidateFromTrack(t, 'jamendo', 1)) },
     { id: 'archive', priority: 2, search: async query => (await archiveMusic.search(query)).map(t => candidateFromTrack(t, 'archive', 2)) },
     { id: 'openverse', priority: 3, search: async query => (await openverseAudio.search(query)).map(t => candidateFromTrack(t, 'openverse', 3)) },
-    { id: 'wikimedia', priority: 4, search: async query => (await wikimediaAudio.search(query)).map(t => candidateFromTrack(t, 'wikimedia', 4)) }
+    { id: 'wikimedia', priority: 4, search: async query => (await wikimediaAudio.search(query)).map(t => candidateFromTrack(t, 'wikimedia', 4)) },
+    { id: 'youtube', priority: 5, search: async query => (await youtubeMusicSearch(query)).map(track => ({
+      ...candidateFromTrack(track, 'youtube', 5),
+      youtubeVideoId: track.youtubeVideoId,
+      track
+    })) }
   ];
 }
 
