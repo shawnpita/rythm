@@ -209,8 +209,8 @@ function rows(list,pl){
     : canPlay?'<span class="result-badge full">Full track</span>':'<span class="result-badge unavailable">Unavailable</span>';
   const actions=canPlay?'<button data-a="like" aria-label="Like track">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>':'';
   const creditParts=[t.attribution,t.license].filter(Boolean);
-  const details=creditParts.length||t.page
-   ? '<details class="result-details"><summary>Track details</summary>'+(creditParts.length?'<p>'+esc(creditParts.join(' · '))+'</p>':'')+(t.page?'<a href="'+esc(/^https?:/.test(t.page)?t.page:'#')+'" target="_blank" rel="noopener">Recording information</a>':'')+'</details>'
+  const details=creditParts.length
+   ? '<details class="result-details"><summary>Track details</summary><p>'+esc(creditParts.join(' · '))+'</p></details>'
    : '';
   return '<div class="row music-result" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<img src="'+esc(t.art)+'" alt="" loading="lazy">':'<div class="cover-fallback" aria-hidden="true">♫</div>')+'<div class="music-result-main" data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.album?' · '+esc(t.album):'')+(t.duration?' · '+clock(t.duration):'')+'</span></div>'+badge+actions+(t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':'')+details+'</div>';
  }).join(''):'<p class="note">No playable tracks found.</p>';
