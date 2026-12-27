@@ -461,6 +461,7 @@ export function createCassetteStage({ mount, onSelect = () => {} } = {}) {
       if (focus && state.playing && now - lastTextureMotion > 90) {
         model.motionTime = time;
         refreshLabelMotion(model);
+        lastTextureMotion = now;
       }
     });
 
