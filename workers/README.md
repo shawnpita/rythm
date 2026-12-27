@@ -6,7 +6,7 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 
 - `/jamendo`: forwards safe read-only track-search/chart parameters and adds the Jamendo Client ID from a private Worker secret.
 - `/listenbrainz/lookup`: performs an authenticated recording metadata lookup with one shared ListenBrainz token. It returns MBIDs/metadata only, never audio.
-- `/musicbrainz`: adds the descriptive User-Agent and throttles requests in the Worker isolate.
+- `/musicbrainz`: adds the descriptive User-Agent and sends every visitor's lookup through one global SQLite-backed Durable Object queue, spaced at 1.2 seconds per request.
 - `/health`: reports which shared integrations are configured, without revealing secret values.
 
 ## One-time setup
@@ -36,6 +36,6 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 - Never commit Jamendo or ListenBrainz tokens into GitHub or `runtime-config.js`.
 - Confirm Jamendo's current API terms and each track's Creative Commons licence before use or redistribution. Commercial use may require a separate agreement.
 - ListenBrainz is a recording metadata lookup in Rythm, not an audio source.
-- MusicBrainz requests are routed through the Worker with the application's descriptive User-Agent and throttling.
+- MusicBrainz requests are routed through the Worker with the application's descriptive User-Agent and a single global Durable Object queue. The SQLite-backed Durable Object uses no external database and is available on Cloudflare Workers Free, subject to its published daily request and compute limits.
 - The Worker does not proxy audio files: audio continues to stream directly from the providers.
 - No paid database, R2 bucket, or paid proxy is required for this setup.
