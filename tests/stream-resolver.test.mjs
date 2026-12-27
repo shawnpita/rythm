@@ -28,3 +28,88 @@ test('uses explicit preview only when no full source passes', async () => {
   assert.equal(result.previews.length, 1);
   assert.equal(result.previews[0].isPreview, true);
 });
+
+
+test('keeps remixes and covers in a separate alternate-version collection', async () => {
+  const resolver = new StreamResolver({
+    identityLookup: async () => ({ title: 'Moonlight', artist: 'Castlebeat', durationMs: 210000, isrcs: [] }),
+    providers: [{
+      id: 'youtube',
+      priority: 1,
+      search: async () => [
+        {
+          providerId: 'youtube',
+          youtubeVideoId: 'abcdefghijk',
+          title: 'Moonlight',
+          artist: 'Castlebeat',
+          durationMs: 210000,
+          track: { youtubeVideoId: 'abcdefghijk', title: 'Moonlight', artist: 'Castlebeat', durationMs: 210000 }
+        },
+        {
+          providerId: 'youtube',
+          youtubeVideoId: 'lmnopqrstuv',
+          title: 'Moonlight (Slowed + Reverb)',
+          artist: 'Castlebeat',
+          durationMs: 235000,
+          track: { youtubeVideoId: 'lmnopqrstuv', title: 'Moonlight (Slowed + Reverb)', artist: 'Castlebeat', durationMs: 235000 }
+        }
+      ]
+    }]
+  });
+  const result = await resolver.search({ rawQuery: 'Moonlight by Castlebeat', title: 'Moonlight', artist: 'Castlebeat' });
+  assert.equal(result.tracks.length, 1);
+  assert.equal(result.variants.length, 1);
+  assert.equal(result.variants[0].versionType, 'Slowed / reverb');
+  assert.equal(result.variants[0].youtubeVideoId, 'lmnopqrstuv');
+});
+
+test('does not wait for a slow identity lookup before searching providers', async () => {
+  let providerStarted = false;
+  const resolver = new StreamResolver({
+    identityTimeoutMs: 10,
+    providerTimeoutMs: 200,
+    identityLookup: () => new Promise(() => {}),
+    providers: [{
+      id: 'fast',
+      priority: 1,
+      search: async () => {
+        providerStarted = true;
+        return [{
+          providerId: 'fast',
+          streamUrl: 'https://audio.test/song.mp3',
+          title: 'Song',
+          artist: 'Artist',
+          durationMs: 180000
+        }];
+      }
+    }]
+  });
+  const startedAt = Date.now();
+  const result = await resolver.search('Song by Artist');
+  assert.equal(providerStarted, true);
+  assert.equal(result.tracks.length, 1);
+  assert.ok(Date.now() - startedAt < 150);
+});
+
+test('caches repeated searches and avoids duplicate provider requests', async () => {
+  let calls = 0;
+  const resolver = new StreamResolver({
+    providers: [{
+      id: 'fast',
+      priority: 1,
+      search: async () => {
+        calls++;
+        return [{
+          providerId: 'fast',
+          streamUrl: 'https://audio.test/song.mp3',
+          title: 'Song',
+          artist: 'Artist',
+          durationMs: 180000
+        }];
+      }
+    }]
+  });
+  await resolver.search('Song by Artist');
+  await resolver.search('Song by Artist');
+  assert.equal(calls, 1);
+});
