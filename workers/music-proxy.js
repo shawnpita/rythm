@@ -477,7 +477,7 @@ export default {
         return json({ error: 'Only public SoundCloud artist and track URLs can be embedded.' }, 400, cors);
       }
 
-      const publicUrl = 'https://soundcloud.com' + target.pathname.replace(/\\/+$/, '');
+      const publicUrl = 'https://soundcloud.com' + target.pathname.replace(/\/+$/, '');
       const cacheKey = new URL('https://rythm-search-cache.invalid/soundcloud/oembed');
       cacheKey.searchParams.set('url', publicUrl);
       try {
