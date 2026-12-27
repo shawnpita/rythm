@@ -123,16 +123,16 @@ export function compareCandidates(a, b) {
 
 
 const VERSION_MARKERS = [
-  { code: "tiktok", label: "TikTok edit", pattern: /\\b(?:tiktok|viral|trend|original sound|short edit)\\b/i },
-  { code: "slowed", label: "Slowed / reverb", pattern: /\\b(?:slowed|slower|reverb|slowed down)\\b/i },
-  { code: "sped-up", label: "Sped up", pattern: /\\b(?:sped up|speed up|speeded up|nightcore|chipmunk)\\b/i },
-  { code: "remix", label: "Remix", pattern: /\\b(?:remix|rework|bootleg|flip|club mix|dance mix|extended mix)\\b/i },
-  { code: "cover", label: "Cover", pattern: /\\b(?:cover|covered by|tribute|karaoke|rendition)\\b/i },
-  { code: "live", label: "Live version", pattern: /\\b(?:live|concert|session|festival|acoustic session)\\b/i },
-  { code: "acoustic", label: "Acoustic version", pattern: /\\b(?:acoustic|unplugged)\\b/i },
-  { code: "instrumental", label: "Instrumental", pattern: /\\b(?:instrumental|piano version|guitar version|no vocals|karaoke)\\b/i },
-  { code: "mashup", label: "Mashup", pattern: /\\b(?:mashup|mash up|versus|vs\\.)\\b/i },
-  { code: "edit", label: "Alternate edit", pattern: /\\b(?:edit|version|re-edit|radio edit|intro edit|outro edit)\\b/i }
+  { code: "tiktok", label: "TikTok edit", pattern: /\b(?:tiktok|viral|trend|original sound|short edit)\b/i },
+  { code: "slowed", label: "Slowed / reverb", pattern: /\b(?:slowed|slower|reverb|slowed down)\b/i },
+  { code: "sped-up", label: "Sped up", pattern: /\b(?:sped up|speed up|speeded up|nightcore|chipmunk)\b/i },
+  { code: "remix", label: "Remix", pattern: /\b(?:remix|rework|bootleg|flip|club mix|dance mix|extended mix)\b/i },
+  { code: "cover", label: "Cover", pattern: /\b(?:cover|covered by|tribute|karaoke|rendition)\b/i },
+  { code: "live", label: "Live version", pattern: /\b(?:live|concert|session|festival|acoustic session)\b/i },
+  { code: "acoustic", label: "Acoustic version", pattern: /\b(?:acoustic|unplugged)\b/i },
+  { code: "instrumental", label: "Instrumental", pattern: /\b(?:instrumental|piano version|guitar version|no vocals|karaoke)\b/i },
+  { code: "mashup", label: "Mashup", pattern: /\b(?:mashup|mash up|versus|vs\.)\b/i },
+  { code: "edit", label: "Alternate edit", pattern: /\b(?:edit|version|re-edit|radio edit|intro edit|outro edit)\b/i }
 ];
 
 export function classifyMusicVersion(candidate = {}) {
@@ -147,8 +147,8 @@ export function classifyMusicVersion(candidate = {}) {
 
 function stripVersionMarkers(value = "") {
   return normalizeMusicText(value)
-    .replace(/\\b(?:official|audio|video|music|lyrics?|hd|hq|4k|visuali[sz]er|tiktok|viral|trend|original sound|short edit|slowed|slower|down|reverb|sped up|speed up|speeded up|nightcore|chipmunk|remix|rework|bootleg|flip|club mix|dance mix|extended mix|cover|covered by|tribute|karaoke|rendition|live|concert|session|festival|acoustic|unplugged|instrumental|piano|guitar|no vocals|mashup|mash up|versus|edit|version|re edit|radio edit|intro edit|outro edit)\\b/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/\b(?:official|audio|video|music|lyrics?|hd|hq|4k|visuali[sz]er|tiktok|viral|trend|original sound|short edit|slowed|slower|down|reverb|sped up|speed up|speeded up|nightcore|chipmunk|remix|rework|bootleg|flip|club mix|dance mix|extended mix|cover|covered by|tribute|karaoke|rendition|live|concert|session|festival|acoustic|unplugged|instrumental|piano|guitar|no vocals|mashup|mash up|versus|edit|version|re edit|radio edit|intro edit|outro edit)\b/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
