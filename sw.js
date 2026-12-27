@@ -1,9 +1,9 @@
-const CACHE='rythm-v13-resolver-shell';
+const CACHE='rythm-v14-shared-provider-config';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
  './streaming/matching.js','./streaming/providers.js','./streaming/stream-resolver.js',
- './identity/recording-lookup.js','./manifest.webmanifest','./rythm-icon-192.png','./rythm-icon.png'
+ './identity/recording-lookup.js','./runtime-config.js','./manifest.webmanifest','./rythm-icon-192.png','./rythm-icon.png'
 ];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);

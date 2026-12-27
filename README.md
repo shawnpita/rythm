@@ -96,3 +96,12 @@ Run the dependency-free tests with Node.js:
 ```sh
 npm test
 ```
+
+
+## One-time shared provider configuration
+
+Rythm no longer asks each listener to configure Jamendo, ListenBrainz or the MusicBrainz proxy. The app reads one public Worker URL from `runtime-config.js`; provider credentials remain private as Cloudflare Worker secrets. Follow `workers/README.md` once for the app.
+
+Jamendo uses the shared `JAMENDO_CLIENT_ID` secret for non-commercial Creative Commons catalogue search and weekly charts. ListenBrainz uses an optional shared `LISTENBRAINZ_USER_TOKEN` only for recording metadata/MBID lookup; listeners never enter usernames or tokens. MusicBrainz requests go through the same Worker with the application's descriptive User-Agent. None of these services provides audio to the player: only the approved streaming catalogues do that.
+
+Do not commit provider credentials to GitHub. The public `runtime-config.js` contains only the Worker URL, not secrets.
