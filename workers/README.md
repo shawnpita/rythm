@@ -7,6 +7,7 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
 - `/jamendo`: forwards safe read-only track-search/chart parameters and adds the Jamendo Client ID from a private Worker secret.
 - `/listenbrainz/lookup`: performs an authenticated recording metadata lookup with one shared ListenBrainz token. It returns MBIDs/metadata only, never audio.
 - `/musicbrainz`: adds the descriptive User-Agent and sends every visitor's lookup through one global SQLite-backed Durable Object queue, spaced at 1.2 seconds per request.
+- `/youtube-music/search`: searches the public YouTube Music catalogue without user sign-in and returns song metadata plus video IDs for playback through YouTube's official embedded player. Search responses are cached for five minutes. Rythm does not extract, proxy, download, or re-host YouTube audio.
 - `/health`: reports configured integrations without revealing secrets. `musicbrainz_global_rate_limiter: true` confirms the shared Durable Object binding is deployed.
 
 ## One-time setup
@@ -30,6 +31,10 @@ This Cloudflare Worker is deployed once for the whole Rythm app. Visitors do not
    Use the **Secret** type for both. Do not store these values in build variables, GitHub files, or `runtime-config.js`. Select **Deploy** after saving the secrets.
 6. The app-wide public Worker URL is set in `runtime-config.js` as `PROXY_BASE_URL`. Every Rythm visitor uses that same service; no listener needs to configure credentials.
 7. Visit the Worker URL followed by `/health`. It should return `musicbrainz: true`, `jamendo: true` after adding the Jamendo secret, and `listenbrainz: true` only when the optional ListenBrainz token is configured.
+
+## YouTube Music search notes
+
+The YouTube Music catalogue adapter uses an undocumented web-client search endpoint. It is metadata discovery only, not an official public YouTube Music API, and may change or be rate-limited without notice. Playback remains in YouTube's official embedded player, which may show YouTube branding, region restrictions, ads, or unavailable-video errors. The adapter does not remove ads, bypass Premium, extract media URLs, or defeat DRM. Keep the public search result count modest and cache results; do not add authenticated cookies or private account data.
 
 ## Security and terms
 
