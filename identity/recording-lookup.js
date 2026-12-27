@@ -18,14 +18,14 @@ function queueMusicBrainzRequest(task) {
 
 function getProxyBase() {
   try {
-    return String(window.RYTHM_CONFIG?.PROXY_BASE_URL || localStorage.getItem('rythm.proxyBaseUrl') || '').trim().replace(/\\/$/, '');
+    return String(window.RYTHM_CONFIG?.PROXY_BASE_URL || localStorage.getItem('rythm.proxyBaseUrl') || '').trim().replace(/\/$/, '');
   } catch { return ''; }
 }
 
 async function musicBrainzJson(path) {
   const proxy = getProxyBase();
   const url = proxy
-    ? proxy + '/musicbrainz?path=' + encodeURIComponent('/ws/2/' + path.replace(/^\\//, ''))
+    ? proxy + '/musicbrainz?path=' + encodeURIComponent('/ws/2/' + path.replace(/^\//, ''))
     : MUSICBRAINZ_ROOT + path.replace(/^\\//, '');
   return queueMusicBrainzRequest(async () => {
     const response = await fetch(url, {

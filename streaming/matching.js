@@ -1,6 +1,6 @@
-const DIACRITICS = /\\p{Diacritic}/gu;
-const REMASTERED = /\\s*[[(]\\s*(?:\d{4}\\s+)?(?:remaster(?:ed)?|deluxe edition|explicit version|radio edit)\\s*[)\\]]/gi;
-const FEATURING = /\\b(?:feat(?:uring)?|ft)\\.?\\s+/gi;
+const DIACRITICS = /\p{Diacritic}/gu;
+const REMASTERED = /\s*[[(]\s*(?:\d{4}\s+)?(?:remaster(?:ed)?|deluxe edition|explicit version|radio edit)\s*[)\]]/gi;
+const FEATURING = /\b(?:feat(?:uring)?|ft)\.?\s+/gi;
 
 export function normalizeMusicText(value = '') {
   return String(value)
@@ -12,7 +12,7 @@ export function normalizeMusicText(value = '') {
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-    .replace(/\\s+/g, ' ');
+    .replace(/\s+/g, ' ');
 }
 
 export function tokenSimilarity(a = '', b = '') {

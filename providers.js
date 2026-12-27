@@ -5,7 +5,7 @@ async function audiusHosts() {
   if (!audiusHostPromise) audiusHostPromise = (async () => {
     try {
       const directory = await getJSON(AUDIUS_ROOT);
-      const discovered = (directory.data || []).map(item => typeof item === 'string' ? item : item.endpoint || item.api || item.url).filter(Boolean).map(host => String(host).replace(/\\/$/, '').replace(/\\/v1$/, ''));
+      const discovered = (directory.data || []).map(item => typeof item === 'string' ? item : item.endpoint || item.api || item.url).filter(Boolean).map(host => String(host).replace(/\/$/, '').replace(/\/v1$/, ''));
       return [...new Set([...discovered, AUDIUS_ROOT])];
     } catch { return [AUDIUS_ROOT]; }
   })();
@@ -313,7 +313,7 @@ export const wikimediaAudio = {
       return {
         id: 'wikimedia:' + page.pageid,
         source: 'wikimedia',
-        title: page.title.replace(/^File:/, '').replace(/\\.(mp3|ogg|oga|flac|wav|mid|midi)$/i, ''),
+        title: page.title.replace(/^File:/, '').replace(/\.(mp3|ogg|oga|flac|wav|mid|midi)$/i, ''),
         artist: String(artist).replace(/<[^>]*>/g, '').trim(),
         album: '',
         art: '',
