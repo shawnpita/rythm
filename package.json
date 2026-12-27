@@ -3,6 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check app.js && node --check providers.js && node --check audio-effects.js && node --check runtime-config.js",
+    "lint": "node --test tests/*.test.mjs",
     "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
   }
 }
