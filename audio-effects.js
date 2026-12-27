@@ -9,7 +9,7 @@ const PRESETS={
  'R&B':{bands:[4,3,1,0,2,3,2,1,0],bass:1,treble:0,width:1.04,balance:0,preamp:-2},
  Acoustic:{bands:[2,1,0,2,2,1,2,2,1],bass:0,treble:0,width:1.02,balance:0,preamp:-1},
  Electronic:{bands:[4,3,1,-1,0,2,3,2,1],bass:1,treble:0,width:1.08,balance:0,preamp:-3},
- Hip-Hop:{bands:[5,4,2,0,-1,1,2,1,0],bass:2,treble:0,width:1,balance:0,preamp:-3},
+ 'Hip-Hop':{bands:[5,4,2,0,-1,1,2,1,0],bass:2,treble:0,width:1,balance:0,preamp:-3},
  Vocal:{bands:[-2,-1,0,2,4,3,1,0,-1],bass:0,treble:0,width:.92,balance:0,preamp:-1},
  'Bass Boost':{bands:[7,6,4,1,0,-1,-2,-2,-2],bass:2,treble:0,width:1,balance:0,preamp:-6}
 };
