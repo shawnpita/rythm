@@ -4516,7 +4516,7 @@ html[data-theme="light"] .now-playing:not([hidden]) { background: rgba(233, 238,
   width: min(36vw, 380px);
   height: min(36vh, 300px);
   pointer-events: none;
-  opacity: .72;
+  opacity: 0;
   mix-blend-mode: screen;
   background:
     linear-gradient(90deg, rgba(var(--np-accent-rgb), .96), rgba(var(--np-accent-rgb), 0)) 18px 18px / 156px 1px no-repeat,
@@ -4525,6 +4525,10 @@ html[data-theme="light"] .now-playing:not([hidden]) { background: rgba(233, 238,
     linear-gradient(180deg, rgba(var(--np-accent-rgb), .54), rgba(var(--np-accent-rgb), 0)) 28px 18px / 1px 76px no-repeat,
     radial-gradient(ellipse at 0 0, rgba(var(--np-accent-rgb), .24), transparent 74%);
   filter: drop-shadow(0 0 8px rgba(var(--np-accent-rgb), .58));
+  animation: none;
+}
+.now-playing.is-playing::before {
+  opacity: .72;
   animation: npCornerResonance 5.8s ease-in-out infinite;
 }
 @keyframes npCornerResonance {
