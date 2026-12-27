@@ -1,4 +1,4 @@
-import { normalizeMusicText, scoreCandidate } from '../streaming/matching.js';
+import { normalizeMusicText, scoreCandidate, tokenSimilarity } from '../streaming/matching.js';
 
 const MUSICBRAINZ_ROOT = 'https://musicbrainz.org/ws/2/';
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -52,7 +52,7 @@ export async function lookupRecording(query, { getCache = async () => null, setC
   const artist = String(input.artist || '').trim();
   const album = String(input.album || '').trim();
   const lookupMbid = String(mbid || input.mbid || '').trim();
-  const cacheKey = 'recording:' + normalizeMusicText([lookupMbid, title, artist, album].join('|'));
+  const cacheKey = 'recording-v2:' + normalizeMusicText([lookupMbid, title, artist, album].join('|'));
   const cached = await getCache(cacheKey).catch(() => null);
   if (cached?.expiresAt > Date.now() && cached.value) return cached.value;
 
@@ -102,6 +102,17 @@ export async function lookupRecording(query, { getCache = async () => null, setC
     });
     const chosen = (results.recordings || [])[0];
     const best = candidates[0];
+    // A free-text search may return a different song by the same artist.
+    // Never promote that result to the canonical identity without matching the query.
+    if (!artist && best) {
+      const raw = String(input.rawQuery || title);
+      const similarity = Math.max(
+        tokenSimilarity(raw, best.title),
+        tokenSimilarity(raw, [best.title, best.artist].filter(Boolean).join(' ')),
+        tokenSimilarity(raw, [best.artist, best.title].filter(Boolean).join(' '))
+      );
+      if (similarity < 0.90) return null;
+    }
     if (chosen && best && best.title) {
       const chosenByTitle = (results.recordings || []).find(item => item.title === best.title && creditsToArtist(item['artist-credit'] || []) === best.artist) || chosen;
       const id = chosenByTitle.id;
