@@ -120,3 +120,70 @@ export function compareCandidates(a, b) {
   if (qualityDiff) return qualityDiff;
   return (Number(a.providerPriority) || 0) - (Number(b.providerPriority) || 0);
 }
+
+
+const VERSION_MARKERS = [
+  { code: "tiktok", label: "TikTok edit", pattern: /\\b(?:tiktok|viral|trend|original sound|short edit)\\b/i },
+  { code: "slowed", label: "Slowed / reverb", pattern: /\\b(?:slowed|slower|reverb|slowed down)\\b/i },
+  { code: "sped-up", label: "Sped up", pattern: /\\b(?:sped up|speed up|speeded up|nightcore|chipmunk)\\b/i },
+  { code: "remix", label: "Remix", pattern: /\\b(?:remix|rework|bootleg|flip|club mix|dance mix|extended mix)\\b/i },
+  { code: "cover", label: "Cover", pattern: /\\b(?:cover|covered by|tribute|karaoke|rendition)\\b/i },
+  { code: "live", label: "Live version", pattern: /\\b(?:live|concert|session|festival|acoustic session)\\b/i },
+  { code: "acoustic", label: "Acoustic version", pattern: /\\b(?:acoustic|unplugged)\\b/i },
+  { code: "instrumental", label: "Instrumental", pattern: /\\b(?:instrumental|piano version|guitar version|no vocals|karaoke)\\b/i },
+  { code: "mashup", label: "Mashup", pattern: /\\b(?:mashup|mash up|versus|vs\\.)\\b/i },
+  { code: "edit", label: "Alternate edit", pattern: /\\b(?:edit|version|re-edit|radio edit|intro edit|outro edit)\\b/i }
+];
+
+export function classifyMusicVersion(candidate = {}) {
+  const searchable = [
+    candidate.title,
+    candidate.artist,
+    candidate.album,
+    candidate.description
+  ].filter(Boolean).join(" ");
+  return VERSION_MARKERS.find(marker => marker.pattern.test(searchable)) || null;
+}
+
+function stripVersionMarkers(value = "") {
+  return normalizeMusicText(value)
+    .replace(/\\b(?:official|audio|video|music|lyrics?|hd|hq|4k|visuali[sz]er|tiktok|viral|trend|original sound|short edit|slowed|slower|down|reverb|sped up|speed up|speeded up|nightcore|chipmunk|remix|rework|bootleg|flip|club mix|dance mix|extended mix|cover|covered by|tribute|karaoke|rendition|live|concert|session|festival|acoustic|unplugged|instrumental|piano|guitar|no vocals|mashup|mash up|versus|edit|version|re edit|radio edit|intro edit|outro edit)\\b/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim();
+}
+
+export function scoreRelatedVersion(recording = {}, candidate = {}) {
+  const version = classifyMusicVersion(candidate);
+  if (!version) {
+    return { accepted: false, version: null, titleScore: 0, artistScore: 0, score: 0 };
+  }
+
+  const expectedTitle = normalizeMusicText(recording.title || "");
+  const expectedArtist = normalizeMusicText(recording.artist || "");
+  const candidateTitle = stripVersionMarkers(candidate.title || "");
+  const candidateArtist = stripVersionMarkers(candidate.artist || "");
+  const expectedCombined = [expectedTitle, expectedArtist].filter(Boolean).join(" ");
+  const candidateCombined = [candidateTitle, candidateArtist].filter(Boolean).join(" ");
+
+  const titleScore = Math.max(
+    tokenSimilarity(expectedTitle, candidateTitle),
+    tokenSimilarity(expectedCombined, candidateCombined)
+  );
+  const artistScore = expectedArtist && candidateArtist
+    ? tokenSimilarity(expectedArtist, candidateArtist)
+    : 0;
+
+  // Covers can legitimately have a different performer. Other alternate
+  // uploads should still identify the original artist or title strongly.
+  const titleThreshold = version.code === "cover" || version.code === "instrumental" ? 0.82 : 0.84;
+  const artistOkay = !expectedArtist || !candidateArtist || artistScore >= 0.68 || titleScore >= 0.96;
+  const accepted = titleScore >= titleThreshold && artistOkay;
+
+  return {
+    accepted,
+    version,
+    titleScore,
+    artistScore,
+    score: titleScore * 0.72 + artistScore * 0.28
+  };
+}
