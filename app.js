@@ -1,14 +1,16 @@
-import {audius,jamendo,archiveMusic,stations} from './providers.js';
+import {audius,jamendo,archiveMusic,stations,appleSearch,musicBrainzSearch} from './providers.js';
+import {createAudioEffects} from './audio-effects.js';
 const $=s=>document.querySelector(s), audio=$('#audio'), view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const clock=s=>isFinite(s)?`${s/60|0}:${String(s%60|0).padStart(2,'0')}`:'0:00';
 const toast=m=>{$('#toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$('#toast').textContent='',3500)};
-const dbp=new Promise((ok,no)=>{const r=indexedDB.open('rythm',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('files')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const dbp=new Promise((ok,no)=>{const r=indexedDB.open('rythm',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files');if(!d.objectStoreNames.contains('incomingShares'))d.createObjectStore('incomingShares',{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=async(store,mode,fn)=>{const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error||new Error('Storage transaction aborted'))})};
 let lib={likes:[],recent:[],local:[],playlists:[],queue:[],index:0,pos:0,volume:1,shuffle:false,repeat:'off',original:null};
 const save=()=>tx('kv','readwrite',s=>s.put(lib,'lib')).catch(()=>toast('Could not save. Storage may be full.'));
 const cur=()=>lib.queue[lib.index];
 let blobUrl, lists=[], loadId=0;
+const soundEffects=createAudioEffects(audio,toast);
 
 async function load(play=true,at=0){
  const t=cur(), id=++loadId; if(!t)return;
@@ -30,7 +32,7 @@ const P={
  repeat(){lib.repeat={off:'all',all:'one',one:'off'}[lib.repeat];paint();save()},
  mute(){audio.muted=!audio.muted;paint()},
  like(t=cur()){if(!t)return;const i=lib.likes.findIndex(x=>x.id===t.id);i<0?lib.likes.unshift(t):lib.likes.splice(i,1);save();paint();toast(i<0?'Added to Liked songs':'Removed from Liked songs')},
- queue(){$('#queue').hidden=!$('#queue').hidden;paint()}};
+ queue(){$('#queue').hidden=!$('#queue').hidden;paint()},equalizer(){$('#eqDialog').showModal();soundEffects.refresh()}};
 function paint(){
  const t=cur();
  if(t){$('#meta').innerHTML=`<strong>${esc(t.title)}</strong><span>${t.live?'● LIVE, ':''}${esc(t.artist)}</span>`;$('#art').style.backgroundImage=t.art?`url("${encodeURI(t.art)}")`:'';$('#seek').disabled=!!t.live}
@@ -40,13 +42,13 @@ function paint(){
  document.querySelectorAll('[data-id]').forEach(e=>e.classList.toggle('on',e.dataset.id===t?.id));
  if(!$('#queue').hidden)$('#queue').innerHTML='<h2>Queue</h2><button data-q="clear">Clear queue</button>'+lib.queue.map((x,i)=>`<div class="row ${i===lib.index?'on':''}"><div data-q="${i}"><strong>${esc(x.title)}</strong><span>${esc(x.artist)}</span></div><button data-r="${i}">Remove</button></div>`).join('')}
 
-function rows(list,pl){const l=lists.push({list,pl})-1;return list.length?list.map((t,i)=>`<div class="row" data-id="${esc(t.id)}" data-l="${l}" data-i="${i}">${t.art?`<img src="${esc(t.art)}" alt="" loading="lazy">`:'<i class="ph"></i>'}<div data-a="play" role="button" tabindex="0"><strong>${esc(t.title)}</strong><span>${esc(t.artist)}${t.duration?', '+clock(t.duration):''}</span></div>
-<button data-a="like">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>${t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="export">Export</button><button data-a="forget">Delete</button>':''}${pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':''}<span class="source-tag">${({audius:'Audius',jamendo:'Jamendo',archive:'Internet Archive',radio:'Live radio',local:'On this device'})[t.source]||'Music'}</span>${t.page?`<a class="note" href="${esc(/^https?:/.test(t.page)?t.page:'#')}" target="_blank" rel="noopener">Open source ↗</a>`:''}</div>`).join(''):'<p class="note">Nothing here yet.</p>'}
+function rows(list,pl){const l=lists.push({list,pl})-1;return list.length?list.map((t,i)=>`<div class="row" data-id="${esc(t.id)}" data-l="${l}" data-i="${i}">${t.art?`<img src="${esc(t.art)}" alt="" loading="lazy">`:'<div class="cover-fallback" aria-hidden="true">♫</div>'}<div data-a="${t.source==='metadata'?'open':'play'}" role="button" tabindex="0"><strong>${esc(t.title)}</strong><span>${esc(t.artist)}${t.duration?', '+clock(t.duration):''}</span></div>
+<button data-a="like">♥</button><button data-a="queue">Queue</button><button data-a="add">Add</button>${t.download?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':''}${pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="drop">Remove</button>':''}<span class="source-tag">${({audius:'Audius',jamendo:'Jamendo',archive:'Internet Archive',radio:'Live radio',local:'On this device'})[t.source]||'Music'}</span>${t.page?`<a class="note" href="${esc(/^https?:/.test(t.page)?t.page:'#')}" target="_blank" rel="noopener">Open source ↗</a>`:''}</div>`).join(''):'<p class="note">Nothing here yet.</p>'}
 async function searchEverywhere(query){
  const providers=[
   ['Audius',()=>audius.search(query)],
   ['Jamendo',()=>jamendo.search(query)],
-  ['Internet Archive',()=>archiveMusic.search(query)]
+  ['Internet Archive',()=>archiveMusic.search(query)],['Apple previews',()=>appleSearch(query)],['MusicBrainz',()=>musicBrainzSearch(query)]
  ];
  const results=await Promise.allSettled(providers.map(([,run])=>run()));
  const tracks=[],status=[];
@@ -63,7 +65,7 @@ async function fill(sel,fn){const id=renderId,el=$(sel);el.innerHTML='<p class="
 function render(){
  renderId++;lists=[];const [page,arg]=(location.hash.slice(1)||'home').split('/');
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
- if(page==='search'){
+ if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1>Your audio is ready to import</h1><p class="home-copy">Shared audio files are saved locally on this device and are never uploaded.</p><button data-share-import>Import shared audio</button> <a href="#library">Open library</a><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')})}else if(page==='search'){
   view.innerHTML='<h1>Search all music</h1><p class="note">Search Audius, Jamendo and licensed Internet Archive recordings together.</p><form class="bar"><input name="q" placeholder="Song, artist or genre" required><button>Search all</button></form><div id="sourceStatus" class="provider-status"></div><div id="externalLinks" class="provider-status"></div><div id="res"></div>';
   view.querySelector('form').onsubmit=async e=>{
    e.preventDefault();const query=e.target.q.value.trim();if(!query)return;
@@ -87,7 +89,7 @@ function render(){
  else if(page==='library'){view.innerHTML=`<h1>Your library</h1><div class="bar"><button data-a="new">New playlist</button><label><button data-a="import">Add music files</button></label><button data-a="backup">Export backup</button><button data-a="restore">Restore backup</button></div><div class="bar">${lib.playlists.map(p=>`<a href="#pl/${p.id}"><button>${esc(p.name)} (${p.tracks.length})</button></a>`).join('')}</div><h2>Liked songs and stations</h2>${rows(lib.likes)}<h2>Local music</h2>${rows(lib.local)}<h2>Recently played</h2>${rows(lib.recent)}`}
  else if(page==='pl'){const p=lib.playlists.find(p=>p.id===arg);if(!p)return location.hash='library';
   view.innerHTML=`<h1>${esc(p.name)}</h1><p class="note">${p.tracks.length} tracks, ${clock(p.tracks.reduce((n,t)=>n+(t.duration||0),0))}</p><div class="bar"><button data-a="all">Play all</button><button data-a="mix">Shuffle play</button><button data-a="rename">Rename</button><button data-a="delete">Delete playlist</button></div>${rows(p.tracks,p)}`}
- else{view.innerHTML=`<h1>Listen now</h1><div class="bar">${['','Electronic','Hip-Hop/Rap','Pop','R&B/Soul','Lo-Fi','Rock','Latin'].map(g=>`<button data-g="${g}">${g||'All genres'}</button>`).join('')}</div>${lib.recent.length?'<h2>Recently played</h2>'+rows(lib.recent.slice(0,4)):''}<h2>Trending on Audius</h2><div id="audiusResults"></div><h2>Popular on Jamendo this week</h2><div id="jamendoResults"></div><h2>Popular licensed archive recordings</h2><div id="archiveResults"></div>`;fill('#audiusResults',()=>audius.trending());fill('#jamendoResults',()=>jamendo.popular());fill('#archiveResults',()=>archiveMusic.popular())}
+ else{view.innerHTML=`<section class="home-intro"><div><p class="eyebrow">YOUR SOUND, YOUR WAY</p><h1>What are we listening to?</h1><p class="home-copy">Find a new favourite, return to a familiar mood, or let the next track surprise you.</p><div class="bar"><button data-nav="search">Explore all music</button><button data-nav="radio">Play live radio</button></div></div><div class="home-feature"><span class="eyebrow">START HERE</span><h2>Something for the moment.</h2><p>Discover independent music and recordings you can actually play.</p><button data-nav="search">Find your sound ↗</button></div></section><section class="mood-row"><h2>Pick a mood</h2><div class="mood-grid">${[['Dreamy','Chill'],['Late night','R&B/Soul'],['High energy','Electronic'],['Feel good','Pop'],['Focus','Lo-Fi'],['Guitars','Rock']].map(([n,g])=>`<button data-mood="${g}">${n}<span>${g}</span></button>`).join('')}</div></section>${lib.recent.length?'<h2>Pick up where you left off</h2>'+rows(lib.recent.slice(0,6)):''}<section class="home-shelf"><div class="shelf-heading"><h2>Trending on Audius</h2><a href="#search">Find more</a></div><div id="audiusResults"></div></section><section class="home-shelf"><div class="shelf-heading"><h2>Popular on Jamendo this week</h2><a href="#settings">Provider setup</a></div><div id="jamendoResults"></div></section><section class="home-shelf"><div class="shelf-heading"><h2>Open-licensed archive picks</h2><a href="#search">Search all catalogues</a></div><div id="archiveResults"></div></section>`;view.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{location.hash='search';setTimeout(()=>{const input=view.querySelector('input[name=q]');if(input){input.value=b.dataset.mood;view.querySelector('form')?.requestSubmit()}},0)});fill('#audiusResults',()=>audius.trending());fill('#jamendoResults',()=>jamendo.popular());fill('#archiveResults',()=>archiveMusic.popular())}
  paint()}
 function newList(){const name=prompt('Playlist name')?.trim();if(!name)return;const p={id:Date.now().toString(36),name,tracks:[]};lib.playlists.push(p);save();return p}
 function choose(t){const d=$('#pick');d.innerHTML='<b>Add to playlist</b>'+lib.playlists.map(p=>`<button value="${p.id}">${esc(p.name)}</button>`).join('')+'<button value="new">New playlist</button><button value="">Cancel</button>';
@@ -98,10 +100,37 @@ function pickFiles(accept,multiple,done){const i=document.createElement('input')
 async function addLocal(files){let n=0;for(const f of files.filter(f=>f.type.startsWith('audio/'))){const base=f.name.replace(/\.[^.]+$/,''),[a,...b]=base.split(' - '),id=`local:${f.name}:${f.size}:${f.lastModified}`;if(lib.local.some(t=>t.id===id))continue;
   try{await tx('files','readwrite',s=>s.put(f,id))}catch{toast('Storage is full');break}lib.local.push({id,source:'local',title:b.join(' - ')||base,artist:b.length?a:'Local file',file:f.name});n++}
  await save();toast(`Added ${n} file${n===1?'':'s'}`);render()}
+function editLocalTrack(t){
+ const original=lib.local.find(x=>x.id===t.id);if(!original)return;
+ const title=prompt('Song title',original.title||'');if(title===null)return;
+ const artist=prompt('Artist',original.artist||'');if(artist===null)return;
+ const album=prompt('Album',original.album||'');if(album===null)return;
+ const art=prompt('Artwork image URL (leave blank for fallback)',original.art||'');if(art===null)return;
+ Object.assign(original,{title:title.trim()||original.title,artist:artist.trim()||'Unknown artist',album:album.trim(),art:art.trim()});
+ const sync=a=>a.forEach(x=>{if(x.id===t.id)Object.assign(x,original)});
+ sync(lib.likes);sync(lib.recent);sync(lib.queue);lib.playlists.forEach(p=>sync(p.tracks));
+ save();render();toast('Local track details updated');
+}
+async function importShared(){
+ const pending=await tx('incomingShares','readonly',s=>s.getAll()).catch(()=>[]);
+ if(!pending.length){toast('No shared audio files waiting');return}
+ let count=0;
+ for(const item of pending){
+  for(const f of (item.files||[]).filter(x=>x.blob&&String(x.type||'').startsWith('audio/'))){
+   await addLocal([new File([f.blob],f.name||'Shared audio',{type:f.type||'audio/mpeg',lastModified:Date.now()})]);count++;
+  }
+  await tx('incomingShares','readwrite',s=>s.delete(item.id));
+ }
+ toast(count?('Imported '+count+' shared audio file'+(count===1?'':'s')):'No audio file was included in that share');
+ location.hash='library';
+}
+
 view.onclick=async e=>{
+ const nav=e.target.closest('[data-nav]');if(nav){location.hash=nav.dataset.nav;return}
+ if(e.target.closest('[data-share-import]'))return importShared();
  const g=e.target.closest('[data-g]');if(g){if(!$('#audiusResults'))return;renderId++;return fill('#audiusResults',()=>audius.trending(g.dataset.g))}
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,row=b.closest('[data-i]'),p=lib.playlists.find(p=>location.hash==='#pl/'+p.id);
- if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];
+ if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];if(a==='open'){if(t.page)window.open(t.page,'_blank','noopener');else toast('No official source link was returned');return}if(a==='edit'){editLocalTrack(t);return}
   if(a==='play')return playList(list,i);if(a==='like')return P.like(t);if(a==='add')return choose(t);
   if(a==='queue'){lib.queue.push(t);lib.original?.push(t);save();paint();return toast('Added to queue')}
   if(a==='dl'){toast('Starting download');try{const r=await fetch(t.download);if(!r.ok)throw 0;const blob=await r.blob(),ext=fileExtension(blob,'mp3');await saveFile(blob,`${t.artist} - ${t.title}.${ext}`.replace(/[\\/:*?"<>|]/g,'_'))}catch{toast('Download failed. The provider may block browser downloads.')}return}

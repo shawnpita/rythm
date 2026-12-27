@@ -1,1 +1,42 @@
-{"id":"./","name":"Rythm","short_name":"Rythm","start_url":"./","scope":"./","display":"standalone","background_color":"#17131f","theme_color":"#17131f","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "id": "./",
+  "name": "Rythm",
+  "short_name": "Rythm",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#17131f",
+  "theme_color": "#17131f",
+  "icons": [
+    {
+      "src": "rhythm-icon.webp",
+      "sizes": "720x720",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "rhythm-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "share_target": {
+    "action": "./share/",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "media",
+          "accept": [
+            "audio/*"
+          ]
+        }
+      ]
+    }
+  }
+}

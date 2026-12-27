@@ -34,3 +34,11 @@ The service worker is `sw.js`. When changing cached app assets, increment the `V
 ## Current scope
 
 This is an early functional foundation, not a complete commercial Spotify replacement. It does not provide Spotify's licensed catalogue, cloud accounts, cross-device sync, full artist/album pages, recommendations tailored to a user profile, or guaranteed playback for every radio station. Jamendo requires the user's own free client ID; SoundCloud requires confidential OAuth credentials and therefore is not wired into this static-only build. YouTube API content is not extracted or downloaded. Music availability, streaming permissions, download permissions and API limits remain provider-dependent.
+
+## Share target and sound output
+
+On supported installed Android Chromium PWAs, Rythm is registered as a share target for audio files. Support depends on the operating system and sending app; some shares contain only a URL or text. Incoming audio files are stored locally in IndexedDB and are not uploaded. iOS and desktop share-sheet behaviour varies.
+
+The player includes a Web Audio equalizer with Jazz, Classical, Pop, Trap, R&B, Rock and Acoustic presets, individual EQ bands, bass, treble, stereo width and balance. Browsers may restrict processing of cross-origin streams; imported local files are the most reliable source for effects.
+
+Search includes Audius, Jamendo, Internet Archive, Apple Music previews and MusicBrainz metadata. Metadata results are not full playable recordings. MP3Juice-style scraping and YouTube audio extraction are not used; those methods can enable unauthorised copies. Non-downloadable sources remain playable only where their provider permits playback, and only provider-authorised tracks expose download controls.

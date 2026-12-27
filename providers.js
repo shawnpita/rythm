@@ -166,3 +166,12 @@ export async function stations({ name = '', country = '', tag = '' } = {}) {
   }
   throw new Error('The radio directory is unreachable');
 }
+export async function appleSearch(query){
+ const u='https://itunes.apple.com/search?'+new URLSearchParams({term:query,entity:'song',limit:'20',country:'US'});
+ const d=await getJSON(u);
+ return (d.results||[]).map(t=>({id:'apple:'+t.trackId,source:t.previewUrl?'apple-preview':'metadata',title:t.trackName||'Unknown title',artist:t.artistName||'Unknown artist',album:t.collectionName||'',art:(t.artworkUrl100||'').replace('100x100','600x600'),duration:t.trackTimeMillis?Math.round(t.trackTimeMillis/1000):0,url:t.previewUrl||'',download:'',page:t.trackViewUrl||'',preview:!!t.previewUrl}));
+}
+export async function musicBrainzSearch(query){
+ const d=await getJSON('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:'15'}));
+ return (d.recordings||[]).map(t=>({id:'mb:'+t.id,source:'metadata',title:t.title||'Unknown title',artist:(t['artist-credit']||[]).map(a=>a.name||a.artist?.name).filter(Boolean).join(', ')||'Unknown artist',album:(t.releases||[])[0]?.title||'',duration:t.length?Math.round(t.length/1000):0,art:'',url:'',download:'',page:'https://musicbrainz.org/recording/'+t.id}));
+}
