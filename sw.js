@@ -1,4 +1,4 @@
-const CACHE='rythm-v25-soundcloud-embedded-search';
+const CACHE='rythm-v26-native-audio-only';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
