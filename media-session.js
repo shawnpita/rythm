@@ -69,6 +69,15 @@ export function computePositionState({ duration, currentTime, playbackRate = 1, 
   return { duration: dur, position, playbackRate: rate };
 }
 
+export const QUEUE_MEDIA_SESSION_ACTIONS = [
+  'play',
+  'pause',
+  'previoustrack',
+  'nexttrack',
+  'seekto',
+  'stop'
+];
+
 export const MEDIA_SESSION_ACTIONS = [
   'play',
   'pause',
@@ -79,6 +88,20 @@ export const MEDIA_SESSION_ACTIONS = [
   'seekto',
   'stop'
 ];
+
+export function clearMediaSessionHandlers(mediaSession, actions = ['seekbackward', 'seekforward']) {
+  const cleared = [];
+  if (!mediaSession || typeof mediaSession.setActionHandler !== 'function') return cleared;
+  for (const action of actions) {
+    try {
+      mediaSession.setActionHandler(action, null);
+      cleared.push(action);
+    } catch {
+      // Unsupported or read-only action; ignore.
+    }
+  }
+  return cleared;
+}
 
 export function registerMediaSessionHandlers(mediaSession, handlers = {}) {
   const registered = [];

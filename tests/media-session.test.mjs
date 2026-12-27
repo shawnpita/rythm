@@ -7,6 +7,7 @@ import {
   buildMediaMetadataInit,
   computePositionState,
   registerMediaSessionHandlers,
+  clearMediaSessionHandlers,
   updateMediaSessionState
 } from '../media-session.js';
 
@@ -132,4 +133,16 @@ test('updateMediaSessionState updates metadata, playbackState, and position stat
     MediaMetadataCtor: FakeMeta
   });
   assert.equal(clearedPos, true);
+});
+
+test('clearMediaSessionHandlers explicitly clears seekbackward and seekforward', () => {
+  const calls = [];
+  const ms = {
+    setActionHandler(action, fn) {
+      calls.push([action, fn]);
+    }
+  };
+  const cleared = clearMediaSessionHandlers(ms);
+  assert.deepEqual(cleared, ['seekbackward', 'seekforward']);
+  assert.deepEqual(calls, [['seekbackward', null], ['seekforward', null]]);
 });

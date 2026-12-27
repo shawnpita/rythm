@@ -1,4 +1,5 @@
-const CACHE='rythm-v38-cassette-glass-shell';
+const CACHE='rythm-v39-cassette-fastboot';
+const ASSET_CACHE='rythm-cassette-assets-v1';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
  './','./index.html','./style.css','./app.js','./cassette-3d.js','./media-session.js','./vendor/three.min.js',
@@ -10,14 +11,29 @@ const OPTIONAL_SHELL=[
  './rythm-icon-192.png','./rythm-icon.png','./rythm-icon-maskable.png','./apple-touch-icon.png',
  './images/app-icon.png','./images/dark-bg.jpg','./images/light-bg.jpg','./images/playlist-cd-case.jpeg'
 ];
+const CASSETTE_STICKERS=[
+ 'https://shawnpita.github.io/shawnpita/assets/Firefly_RemoveBackground.png',
+ 'https://shawnpita.github.io/shawnpita/assets/64ceb6fa-610a-4e6d-992d-21ea0182d3f3_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/b931e7b0-ec69-467d-b421-973276d87ba1_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/f99906e1-fa7a-4609-8d14-f17ca0ec85c9_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/580f2ba7-87a4-4b84-ad35-87c5bab8f9d6_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/3bb10e44-90fd-41cc-b802-bb5f629ed7d7_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/7e1ba4d5-21e5-4a5a-9faf-bca08e0ca3cb_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/160b3ff1-8c09-4aed-a8e7-738a5c5f716d_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/c52ca584-0055-4657-b1b5-5da19adb2c8a_removalai_preview.png',
+ 'https://shawnpita.github.io/shawnpita/assets/9f697c7e-88aa-44b6-b0bc-7030fcc3431c_removalai_preview.png'
+];
+const STICKER_SET=new Set(CASSETTE_STICKERS);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
  await cache.addAll(CORE_SHELL.map(path=>new Request(new URL(path,ROOT),{cache:'reload'})));
  await Promise.allSettled(OPTIONAL_SHELL.map(path=>cache.add(new Request(new URL(path,ROOT),{cache:'reload'}))));
+ const assetCache=await caches.open(ASSET_CACHE);
+ await Promise.allSettled(CASSETTE_STICKERS.map(src=>assetCache.add(new Request(src,{mode:'cors'}))));
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const keys=await caches.keys();
- await Promise.all(keys.filter(key=>key.startsWith('rythm-')&&key!==CACHE).map(key=>caches.delete(key)));
+ await Promise.all(keys.filter(key=>key.startsWith('rythm-')&&key!==CACHE&&key!==ASSET_CACHE).map(key=>caches.delete(key)));
  await self.clients.claim();
 })()));
 self.addEventListener('message',event=>{if(event.data==='skip')self.skipWaiting()});
@@ -42,6 +58,17 @@ self.addEventListener('fetch',event=>{
     });
     db.close();return Response.redirect(new URL('./#shared',ROOT),303);
    }catch{return new Response('Rythm could not receive this shared file. Import it from the Library instead.',{status:500,headers:{'Content-Type':'text/plain'}})}
+  })());
+  return;
+ }
+ if(request.method==='GET'&&STICKER_SET.has(url.href)){
+  event.respondWith((async()=>{
+   const assetCache=await caches.open(ASSET_CACHE);
+   const cached=await assetCache.match(request);
+   if(cached)return cached;
+   const response=await fetch(request);
+   if(response.ok)await assetCache.put(request,response.clone());
+   return response;
   })());
   return;
  }

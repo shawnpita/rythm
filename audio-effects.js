@@ -43,5 +43,8 @@ export function createAudioEffects(audio,toast=()=>{}){
   root.querySelectorAll('[data-band]').forEach(i=>i.oninput=()=>band(+i.dataset.band,i.value));
   root.querySelectorAll('[data-control]').forEach(i=>i.oninput=()=>control(i.dataset.control,i.value));
  }
+ const resumeIfNeeded=()=>{if(enabled&&ctx&&ctx.state==='suspended'&&!audio.paused)ctx.resume().catch(()=>{})};
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeIfNeeded()});
+ audio.addEventListener('play',resumeIfNeeded);
  return {mount:refresh,refresh,preset,enable,disable,isEnabled:()=>enabled};
 }

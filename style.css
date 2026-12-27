@@ -42,7 +42,7 @@ html[data-theme="dark"] {
   --text: #f6f4fa;
   --text-soft: #d7d3e0;
   --mute: #9e98ac;
-  --scrim: linear-gradient(180deg, rgba(6, 12, 18, 0.36) 0%, rgba(5, 8, 14, 0.52) 100%);
+  --scrim: linear-gradient(180deg, rgba(6, 12, 18, 0.20) 0%, rgba(5, 8, 14, 0.34) 100%);
 
   /* Accents (restrained 10% budget) */
   --accent: #34d399;
@@ -111,7 +111,7 @@ html[data-theme="light"] {
   --text: #14151c;
   --text-soft: #2e3240;
   --mute: #52586c;
-  --scrim: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(241, 245, 249, 0.44) 100%);
+  --scrim: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(241, 245, 249, 0.26) 100%);
 
   --accent: #0f9f6e;
   --accent-ink: #ffffff;
@@ -208,13 +208,13 @@ html[data-theme="light"] body { background: #e8eef4; }
 }
 
 .wallpaper-dark {
-  background-image: url('./images/dark-bg.jpg');
+  background: var(--wallpaper-dark, url('./images/dark-bg.jpg')) center / cover no-repeat;
   opacity: 1;
   transform: scale(1.0);
 }
 
 .wallpaper-light {
-  background-image: url('./images/light-bg.jpg');
+  background: var(--wallpaper-light, url('./images/light-bg.jpg')) center / cover no-repeat;
   opacity: 0;
   transform: scale(1.03);
 }
@@ -237,13 +237,14 @@ html[data-theme="light"] .wallpaper-light {
 }
 
 /* Base elements */
-a { color: inherit; text-decoration: none; }
-button, input, select {
+a { color: inherit; text-decoration: none; touch-action: manipulation; }
+button, input, select, textarea {
   font: inherit;
   color: inherit;
   border: 0;
   background: var(--surface);
   border-radius: 10px;
+  touch-action: manipulation;
 }
 button {
   cursor: pointer;
@@ -278,6 +279,7 @@ h1, h2, h3 {
    Desktop Floating 3-Column Glass Window (Oji's Musical Vision)
    ============================================================================ */
 .app-shell {
+  --playing-rgb: 52, 211, 153;
   position: relative;
   z-index: 1;
   width: min(calc(100% - 36px), 1460px);
@@ -297,8 +299,9 @@ h1, h2, h3 {
   transition: background 420ms cubic-bezier(0.16, 1, 0.3, 1), border-color 420ms ease, box-shadow 420ms ease;
 }
 
-/* Left Sidebar */
+/* Left Sidebar + Song-Reactive Curved Edge Glow */
 #sidebar {
+  position: relative;
   grid-area: sidebar;
   display: flex;
   flex-direction: column;
@@ -307,7 +310,29 @@ h1, h2, h3 {
   padding: 24px 0 18px;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--line);
+  overflow: hidden;
   transition: background 420ms ease, border-color 420ms ease;
+}
+#sidebar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 28px 0 0 28px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse 92% 72% at 0% 42%, rgba(var(--playing-rgb), 0.24) 0%, rgba(var(--playing-rgb), 0.06) 46%, transparent 78%);
+  box-shadow:
+    inset 4px 0 26px rgba(var(--playing-rgb), 0.34),
+    inset 1.5px 0 0 rgba(var(--playing-rgb), 0.68);
+  transition: opacity 540ms ease, background 760ms ease, box-shadow 760ms ease;
+}
+#sidebar > * {
+  position: relative;
+  z-index: 1;
+}
+.app-shell.is-playing #sidebar::before {
+  opacity: 1;
 }
 
 .sidebar-brand {
@@ -1882,6 +1907,105 @@ html[data-theme="light"] #miniPlayer #art::after {
   color: var(--cta-ink);
 }
 
+/* Appearance Sliders & Wallpaper Swatches */
+.setting-row.is-disabled {
+  opacity: 0.56;
+}
+.setting-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: min(220px, 100%);
+}
+.setting-slider {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--accent);
+}
+.setting-slider-val {
+  min-width: 40px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+.bg-custom-section {
+  padding-top: 14px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.bg-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.bg-custom-head > div strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.bg-custom-head > div small {
+  display: block;
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 2px;
+}
+.bg-custom-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.settings-card button.bg-action-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+  background: var(--glass-bg-hover);
+  color: var(--text);
+  border: 1px solid var(--glass-border-strong);
+}
+.bg-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+.settings-card button.bg-swatch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--glass-bg);
+  border: 2px solid var(--glass-border);
+  color: var(--text);
+  text-align: left;
+}
+.settings-card button.bg-swatch:hover {
+  border-color: var(--glass-border-strong);
+}
+.settings-card button.bg-swatch.active {
+  border-color: var(--accent);
+  background: var(--glass-bg-hover);
+}
+.bg-swatch-thumb {
+  width: 100%;
+  height: 54px;
+  border-radius: 8px;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.bg-swatch span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .eyebrow {
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2714,10 +2838,37 @@ dialog::backdrop {
 /* ============================================================================
    Mobile Layout (<= 760px) — Full-bleed edge-to-edge + Bottom Tab Nav
    ============================================================================ */
+@media (max-width: 959px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  .bar input,
+  .bar select,
+  .discover-search-bar input,
+  .np-lyrics-search-bar input,
+  .lyrics-query-form input {
+    min-width: 0;
+  }
+}
+
 @media (max-width: 760px) {
-  .app-shell {
+  html, body {
+    position: fixed;
+    inset: 0;
     width: 100%;
-    height: 100dvh;
+    height: 100%;
+    min-height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .app-shell {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 100dvh;
     margin: 0;
     border-radius: 0;
     border: 0;
@@ -2728,6 +2879,11 @@ dialog::backdrop {
       "workspace"
       "player"
       "sidebar";
+  }
+  #sidebar::before {
+    border-radius: 0;
+    background: radial-gradient(ellipse 80% 100% at 50% 0%, rgba(var(--playing-rgb), 0.18) 0%, transparent 72%);
+    box-shadow: inset 0 1.5px 0 rgba(var(--playing-rgb), 0.45);
   }
 
   .workspace-topbar {
@@ -4327,23 +4483,64 @@ html[data-theme="light"] .rank-source-pill {
 .now-playing:not([hidden]) {
   position: absolute !important; inset: 0 !important; z-index: 42 !important;
   width: 100%; height: 100%; padding: 0 !important; border-radius: inherit;
-  overflow: hidden; background: rgba(7, 8, 13, .78);
+  overflow: hidden; background: rgba(7, 8, 13, .72);
   backdrop-filter: blur(25px) saturate(138%);
   -webkit-backdrop-filter: blur(25px) saturate(138%);
 }
-html[data-theme="light"] .now-playing:not([hidden]) { background: rgba(233, 238, 246, .78); }
+html[data-theme="light"] .now-playing:not([hidden]) { background: rgba(233, 238, 246, .74); }
+.np-art-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: radial-gradient(ellipse 105% 84% at 50% 34%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 56%, transparent 94%);
+  mask-image: radial-gradient(ellipse 105% 84% at 50% 34%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 56%, transparent 94%);
+}
+@media (min-width: 960px) {
+  .np-art-backdrop {
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 38%, rgba(0, 0, 0, 0.34) 56%, transparent 71%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 38%, rgba(0, 0, 0, 0.34) 56%, transparent 71%);
+  }
+}
+.np-art-bg-layer {
+  position: absolute;
+  inset: -14%;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(42px) saturate(1.38);
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(1.06);
+  transition: opacity 720ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.np-art-bg-layer.has-art.is-active {
+  opacity: 0.72;
+}
+html[data-theme="light"] .np-art-bg-layer.has-art.is-active {
+  opacity: 0.54;
+}
+.now-playing.is-playing .np-art-bg-layer.has-art.is-active {
+  animation: npArtResonate 14s ease-in-out infinite;
+}
+@keyframes npArtResonate {
+  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1.05); }
+  33% { transform: translate3d(1.6%, -1.4%, 0) scale(1.11); }
+  66% { transform: translate3d(-1.4%, 1.2%, 0) scale(1.08); }
+}
 .np-ambient-bg {
-  opacity: .88;
+  opacity: .74;
   background:
-    radial-gradient(ellipse 58% 72% at 50% 48%, rgba(var(--np-accent-rgb), .28), transparent 68%),
-    radial-gradient(ellipse 78% 90% at 8% 100%, rgba(42, 71, 120, .20), transparent 65%),
-    linear-gradient(145deg, rgba(10, 12, 20, .82), rgba(8, 9, 15, .96));
+    radial-gradient(ellipse 58% 72% at 50% 48%, rgba(var(--np-accent-rgb), .24), transparent 68%),
+    radial-gradient(ellipse 78% 90% at 8% 100%, rgba(42, 71, 120, .16), transparent 65%),
+    linear-gradient(145deg, rgba(10, 12, 20, .62), rgba(8, 9, 15, .90));
 }
 html[data-theme="light"] .np-ambient-bg {
-  opacity: .72;
+  opacity: .66;
   background:
-    radial-gradient(ellipse 58% 72% at 50% 48%, rgba(var(--np-accent-rgb), .2), transparent 68%),
-    linear-gradient(145deg, rgba(247, 249, 253, .86), rgba(229, 235, 243, .94));
+    radial-gradient(ellipse 58% 72% at 50% 48%, rgba(var(--np-accent-rgb), .18), transparent 68%),
+    linear-gradient(145deg, rgba(247, 249, 253, .70), rgba(229, 235, 243, .88));
 }
 .np-pager-dots { position: absolute !important; }
 .np-page-cassette .cassette-stage-3d {
@@ -4357,9 +4554,17 @@ html[data-theme="light"] .np-ambient-bg {
 }
 .cassette-three-canvas.is-dragging { cursor: grabbing; }
 .cassette-stage-3d::before {
-  content: ""; position: absolute; inset: 12% 9%; z-index: -1; border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(var(--np-accent-rgb), .2), transparent 68%);
+  content: ""; position: absolute; inset: 12% 9%; z-index: -2; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(var(--np-accent-rgb), .22), transparent 68%);
   filter: blur(28px); pointer-events: none;
+}
+.cassette-stage-3d::after {
+  content: ""; position: absolute; left: 14%; right: 14%; bottom: 13%; height: 28%; z-index: -1; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.24) 48%, transparent 76%);
+  filter: blur(22px); pointer-events: none;
+}
+html[data-theme="light"] .cassette-stage-3d::after {
+  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.34) 0%, rgba(15, 23, 42, 0.14) 50%, transparent 76%);
 }
 #npLyricsCard .np-lyrics-search-bar[hidden],
 #npLyricsCard .np-lyrics-actions[hidden] { display: none !important; }

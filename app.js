@@ -4,17 +4,22 @@ import {StreamResolver} from './streaming/stream-resolver.js';
 import {createStreamProviders,previewProvider} from './streaming/providers.js';
 import {lookupRecording} from './identity/recording-lookup.js';
 import {getAppleMusicKit,authorizeAppleMusic,searchAppleMusicTracks,playAppleMusicTrack,pauseAppleMusic,resumeAppleMusic,seekAppleMusic,setAppleMusicVolume,getAppleMusicSnapshot,isAppleMusicPlaying,stopAppleMusic} from './streaming/apple-music.js';
-import {THEME_STORAGE_KEY,GLASS_STORAGE_KEY,normalizeThemeMode,normalizeGlassMode,resolveEffectiveTheme,getNextThemeMode,getPlaylistCoverArt,formatRank,deriveTopArtists,safeCssUrl,formatThemeLabel} from './theme.js';
+import {THEME_STORAGE_KEY,GLASS_STORAGE_KEY,GLASS_INTENSITY_STORAGE_KEY,BG_CLARITY_STORAGE_KEY,BG_DARK_STORAGE_KEY,BG_LIGHT_STORAGE_KEY,WALLPAPER_PRESETS,normalizeThemeMode,normalizeGlassMode,normalizeGlassIntensity,normalizeBgClarity,normalizeWallpaperChoice,resolveWallpaperCssValue,computeGlassTokens,computeWallpaperScrim,resolveEffectiveTheme,getNextThemeMode,getPlaylistCoverArt,formatRank,deriveTopArtists,safeCssUrl,formatThemeLabel} from './theme.js';
 import {AUTO_LYRICS_STORAGE_KEY,isSupportedAudioFile,inferAudioMimeType,buildLyricsLines,fetchLyricsForTrack,findActiveLyricIndex} from './lyrics.js';
 import {MIX_BLEND_STORAGE_KEY,MIX_DURATION_STORAGE_KEY,UPDATE_MODE_STORAGE_KEY,normalizeUpdateMode,normalizeCrossfadeSeconds,recordTrackPlay,getTrackPlayCount,mergeTrackPools,computePersonalizedTopTen,computePersonalizedTopArtists,summarizeQueueGenres,synchronizeQueueOrder,extractDominantColorFromImage} from './rythm-engine.js';
 import {createCassetteStage,preloadCassetteEngine} from './cassette-3d.js';
-import {registerMediaSessionHandlers,updateMediaSessionState} from './media-session.js';
+import {QUEUE_MEDIA_SESSION_ACTIONS,clearMediaSessionHandlers,registerMediaSessionHandlers,updateMediaSessionState} from './media-session.js';
 const $=s=>document.querySelector(s), audio=$('#audio'), deckB=$('#audioDeckB'), view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 try { ['rythm.jamendoClientId','rythm.listenbrainzUser','rythm.proxyBaseUrl'].forEach(key=>localStorage.removeItem(key)); } catch {}
 const themeMedia=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
 let currentThemeMode=normalizeThemeMode((()=>{try{return localStorage.getItem(THEME_STORAGE_KEY)||'dark'}catch{return 'dark'}})());
 let currentGlassMode=normalizeGlassMode((()=>{try{return localStorage.getItem(GLASS_STORAGE_KEY)}catch{return 'full'}})());
+let currentGlassIntensity=normalizeGlassIntensity((()=>{try{return localStorage.getItem(GLASS_INTENSITY_STORAGE_KEY)}catch{return 75}})());
+let currentBgClarity=normalizeBgClarity((()=>{try{return localStorage.getItem(BG_CLARITY_STORAGE_KEY)}catch{return 85}})());
+let darkWallpaperChoice=normalizeWallpaperChoice('dark',(()=>{try{return localStorage.getItem(BG_DARK_STORAGE_KEY)}catch{return 'default'}})());
+let lightWallpaperChoice=normalizeWallpaperChoice('light',(()=>{try{return localStorage.getItem(BG_LIGHT_STORAGE_KEY)}catch{return 'default'}})());
+let darkCustomWallpaper='', lightCustomWallpaper='';
 let autoLyricsEnabled=(()=>{try{return localStorage.getItem(AUTO_LYRICS_STORAGE_KEY)==='1'}catch{return false}})();
 let mixBlendEnabled=(()=>{try{return localStorage.getItem(MIX_BLEND_STORAGE_KEY)==='1'}catch{return false}})();
 let mixBlendSeconds=normalizeCrossfadeSeconds((()=>{try{return localStorage.getItem(MIX_DURATION_STORAGE_KEY)||6}catch{return 6}})());
@@ -30,7 +35,7 @@ let swRegistration=null, waitingSw=null;
 let storageStatus={persisted:false,usageMB:0,quotaMB:0,checked:false,supported:typeof navigator!=='undefined'&&!!navigator.storage};
 let crossfadeInProgress=false, crossfadeTimer=null, deckBBlobUrl=null, crossfadeTargetIdx=-1, crossfadeSrc='', crossfadeTargetIsHls=false;
 let cassetteStage=null;
-let lastAccentArt='';
+let lastAccentArt='', lastBackdropArt='', activeNpBgLayer='A';
 let lastMediaTrackKey='', lastPositionSyncMs=0;
 const AUDIO_ACCEPT='audio/*,.mp3,.mpga,.mpeg,.m4a,.m4b,.m4p,.m4r,.aac,.wav,.wave,.flac,.ogg,.oga,.opus,.webm,.aiff,.aif,.aifc,.caf,.alac,.amr,.awb,.wma,.3gp,.3ga,.ac3,.mp4,.spx';
 let currentLyrics={trackId:'',record:null,lines:[],isSynced:false,isEstimated:false,activeIndex:-1,loading:false};
@@ -49,6 +54,30 @@ const DISCOVER_GENRES=[
  {name:'Reggae',query:'Reggae',c1:'#22c55e',c2:'#ca8a04',tag:'Sun-soaked grooves'},
  {name:'Classical',query:'Classical',c1:'#64748b',c2:'#1e293b',tag:'Timeless orchestral'}
 ];
+function applyAppearanceTokens(effective=resolveEffectiveTheme(currentThemeMode,themeMedia?themeMedia.matches:true),persist=false){
+ const rootStyle=document.documentElement.style;
+ const glass=computeGlassTokens(currentGlassMode,currentGlassIntensity,effective);
+ rootStyle.setProperty('--shell-bg',glass.shellBg);
+ rootStyle.setProperty('--card-glass-bg',glass.cardGlassBg);
+ rootStyle.setProperty('--glass-bg',glass.glassBg);
+ rootStyle.setProperty('--glass-bg-hover',glass.glassBgHover);
+ rootStyle.setProperty('--glass-bg-elevated',glass.glassBgElevated);
+ rootStyle.setProperty('--shell-blur',glass.shellBlurCss);
+ rootStyle.setProperty('--card-blur',glass.cardBlurCss);
+ rootStyle.setProperty('--glass-blur',glass.glassBlurCss);
+ rootStyle.setProperty('--glass-blur-subtle',glass.glassBlurSubtleCss);
+ rootStyle.setProperty('--scrim',computeWallpaperScrim(effective,currentBgClarity));
+ rootStyle.setProperty('--wallpaper-dark',resolveWallpaperCssValue('dark',darkWallpaperChoice,darkCustomWallpaper));
+ rootStyle.setProperty('--wallpaper-light',resolveWallpaperCssValue('light',lightWallpaperChoice,lightCustomWallpaper));
+ if(persist){
+  try{
+   localStorage.setItem(GLASS_INTENSITY_STORAGE_KEY,String(currentGlassIntensity));
+   localStorage.setItem(BG_CLARITY_STORAGE_KEY,String(currentBgClarity));
+   localStorage.setItem(BG_DARK_STORAGE_KEY,darkWallpaperChoice);
+   localStorage.setItem(BG_LIGHT_STORAGE_KEY,lightWallpaperChoice);
+  }catch{}
+ }
+}
 function applyTheme(mode=currentThemeMode,glass=currentGlassMode,persist=false){
  currentThemeMode=normalizeThemeMode(mode);
  currentGlassMode=normalizeGlassMode(glass);
@@ -56,6 +85,7 @@ function applyTheme(mode=currentThemeMode,glass=currentGlassMode,persist=false){
  document.documentElement.dataset.themeMode=currentThemeMode;
  document.documentElement.dataset.theme=effective;
  document.documentElement.dataset.glass=currentGlassMode;
+ applyAppearanceTokens(effective,persist);
  const meta=document.querySelector('meta[name="theme-color"]');
  if(meta)meta.setAttribute('content',effective==='light'?'#eef3f7':'#0b0b12');
  const statusLabel=$('#themeStatusLabel');
@@ -145,9 +175,15 @@ function stopAppleProgressTimer(){if(appleProgressTimer){clearInterval(appleProg
  syncMediaSession({track:cur(),playbackState:state.isPlaying?'playing':'paused',duration,currentTime:time,playbackRate:1,live:!!cur()?.live});
  paint();
 }
+function ensureAudioPlaybackSession(){
+ if(typeof navigator!=='undefined'&&'audioSession'in navigator){
+  try{if(navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
+ }
+}
 function playCurrentTrack(){
  const t=cur();
  if(!t)return;
+ ensureAudioPlaybackSession();
  if(t.source==='apple-musickit'){
   if(activeAppleTrackId===t.id)return resumeAppleMusic().then(syncAppleProgress).catch(()=>load(true,0));
   return load(true,0);
@@ -250,6 +286,7 @@ async function attachHlsStream(src,play,at,id){
 async function load(play=true,at=0,candidateIndex=0){
  cancelCrossfade();
  const t=cur(), id=++loadId; if(!t)return;
+ if(play)ensureAudioPlaybackSession();
  audio.volume=lib.volume;
  document.body.classList.remove('youtube-active','embedded-active');
  if(t.source==='apple-musickit'){
@@ -284,8 +321,14 @@ async function load(play=true,at=0,candidateIndex=0){
  }
  if(!src){audio.pause();audio.removeAttribute('src');return toast('This result does not contain a direct audio stream.')}
  lib.pos=at;
- try{if(t.isHls)await attachHlsStream(src,play,at,id);else{audio.src=src;audio.load();if(at&&!t.live)audio.addEventListener('loadedmetadata',()=>{if(id===loadId)audio.currentTime=at},{once:true});if(play)audio.play().catch(()=>toast('Playback could not start. Trying another available stream.'))}}
- catch(error){if(id===loadId)toast(error?.message||'This stream could not be attached to the Rythm player.')}
+ try{
+  if(t.isHls)await attachHlsStream(src,play,at,id);
+  else{
+   audio.src=src;
+   if(at&&!t.live)audio.addEventListener('loadedmetadata',()=>{if(id===loadId)audio.currentTime=at},{once:true});
+   if(play)audio.play().catch(()=>toast('Playback could not start. Trying another available stream.'));
+  }
+ }catch(error){if(id===loadId)toast(error?.message||'This stream could not be attached to the Rythm player.')}
  if(play&&!isTransientTrack(t)){
   lib.recent=[t,...lib.recent.filter(x=>x.id!==t.id)].slice(0,50);
   if(!t.live){lib.stats=recordTrackPlay(lib.stats,t.id);renderTopArtists(lastTrendingTracks)}
@@ -513,20 +556,45 @@ async function startMixBlendCrossfade(fadeSeconds){
   },60);
  }catch{cancelCrossfade()}
 }
+function updateNpArtworkBackdrop(art=''){
+ const safeArt=safeCssUrl(art);
+ if(safeArt===lastBackdropArt)return;
+ lastBackdropArt=safeArt;
+ const layerA=$('#npArtBgA'), layerB=$('#npArtBgB');
+ if(!layerA||!layerB)return;
+ if(!safeArt){
+  layerA.classList.remove('is-active','has-art');
+  layerB.classList.remove('is-active','has-art');
+  layerA.style.backgroundImage='';
+  layerB.style.backgroundImage='';
+  return;
+ }
+ const incoming=activeNpBgLayer==='A'?layerB:layerA;
+ const outgoing=activeNpBgLayer==='A'?layerA:layerB;
+ activeNpBgLayer=activeNpBgLayer==='A'?'B':'A';
+ incoming.style.backgroundImage=`url("${safeArt}")`;
+ incoming.classList.add('has-art');
+ incoming.classList.add('is-active');
+ outgoing.classList.remove('is-active');
+}
 function applyTrackAccent(t){
- const np=$('#nowPlaying');if(!np)return;
+ const np=$('#nowPlaying'), shell=$('#appShell');
  const art=t?.art||'';
+ updateNpArtworkBackdrop(art);
+ if(!np&&!shell)return;
  if(art===lastAccentArt)return;
  lastAccentArt=art;
  if(!art){
-  np.style.removeProperty('--np-accent');
-  np.style.removeProperty('--np-accent-rgb');
+  np?.style.removeProperty('--np-accent');
+  np?.style.removeProperty('--np-accent-rgb');
+  shell?.style.setProperty('--playing-rgb','52, 211, 153');
   return;
  }
  extractDominantColorFromImage(art).then(col=>{
   if(lastAccentArt!==art||!col)return;
-  np.style.setProperty('--np-accent',col.hex);
-  np.style.setProperty('--np-accent-rgb',`${col.r}, ${col.g}, ${col.b}`);
+  np?.style.setProperty('--np-accent',col.hex);
+  np?.style.setProperty('--np-accent-rgb',`${col.r}, ${col.g}, ${col.b}`);
+  shell?.style.setProperty('--playing-rgb',`${col.r}, ${col.g}, ${col.b}`);
  }).catch(()=>{});
 }
 function syncNpPagerDots(){
@@ -544,6 +612,7 @@ function playList(list,i=0,{fromPlaylist=false}={}){isPlaylistQueue=!!fromPlayli
 const P={
  toggle(fromCassette=false){
   if(!cur())return;
+  ensureAudioPlaybackSession();
   if(cur().source==='apple-musickit'){
    if(isAppleMusicPlaying()){if(!fromCassette)cassetteStage?.playSound('stop');return pauseAppleMusic().catch(()=>toast('Apple Music pause failed.'))}
    if(!fromCassette)cassetteStage?.playSound('play');
@@ -558,6 +627,7 @@ const P={
  },
  next(auto){
   if(!lib.queue.length)return;
+  ensureAudioPlaybackSession();
   cancelCrossfade();
   if(auto!==true)cassetteStage?.playSound('flip');
   if(auto===true&&lib.repeat==='one'){
@@ -571,6 +641,7 @@ const P={
  },
  prev(){
   if(!lib.queue.length||!cur())return;
+  ensureAudioPlaybackSession();
   cancelCrossfade();
   cassetteStage?.playSound('flip');
   if(cur().source==='apple-musickit'){
@@ -608,6 +679,9 @@ function minimisePlayer(){$('#nowPlaying').hidden=true;$('#miniPlayer').hidden=f
 function paint(){
  const t=cur();
  const isPlayingNow=t?.source==='apple-musickit'?isAppleMusicPlaying():!audio.paused;
+ const isActivePlayback=!!(t&&isPlayingNow);
+ $('#appShell')?.classList.toggle('is-playing',isActivePlayback);
+ $('#nowPlaying')?.classList.toggle('is-playing',isActivePlayback);
  if(t){
   $('#meta').innerHTML='<strong>'+esc(t.title)+'</strong><span>'+(t.live?'● LIVE · ':'')+esc(t.artist)+'</span>';
   const safeArt=safeCssUrl(t.art);
@@ -940,20 +1014,25 @@ function render(){
   const f=view.querySelector('form'),go=()=>fill('#res',()=>stations(Object.fromEntries(new FormData(f))));f.onsubmit=e=>{e.preventDefault();renderId++;lists=[];go()};go()}
  else if(page==='settings'){
   const sharedProxy=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
+  const renderBgSwatches=(kind,activeChoice,customUrl)=>{
+   const presets=WALLPAPER_PRESETS[kind].map(p=>`<button type="button" class="bg-swatch ${activeChoice===p.id?'active':''}" data-bg-pick="${kind}:${p.id}" aria-pressed="${activeChoice===p.id}"><span class="bg-swatch-thumb" style="background:${p.preview}"></span><span>${esc(p.label)}</span></button>`).join('');
+   const customBtn=customUrl?`<button type="button" class="bg-swatch ${activeChoice==='custom'?'active':''}" data-bg-pick="${kind}:custom" aria-pressed="${activeChoice==='custom'}"><span class="bg-swatch-thumb" style="background-image:url('${esc(safeCssUrl(customUrl))}')"></span><span>Custom photo</span></button>`:'';
+   return `<div class="bg-custom-section"><div class="bg-custom-head"><div><strong>${kind==='dark'?'Dark mode background':'Light mode background'}</strong><small>Pick a canvas preset or upload your own photo.</small></div><div class="bg-custom-actions"><button type="button" class="bg-action-btn" data-bg-upload="${kind}">Upload photo</button>${customUrl?`<button type="button" class="bg-action-btn" data-bg-reset="${kind}">Reset</button>`:''}</div></div><div class="bg-preset-grid">${presets}${customBtn}</div></div>`;
+  };
   const appearanceHtml=`
    <section class="settings-card">
     <h2>Appearance</h2>
-    <p>Choose your wallpaper and glass theme. Switching transitions smoothly between the mountain landscape (Dark) and butterfly canvas (Light).</p>
+    <p>Choose your wallpaper and glass theme. Switching transitions smoothly between your Dark and Light canvas.</p>
     <div class="theme-grid" role="radiogroup" aria-label="Color theme">
      <button type="button" class="theme-option ${currentThemeMode==='dark'?'active':''}" data-theme-pick="dark" role="radio" aria-checked="${currentThemeMode==='dark'}">
       <div class="theme-preview theme-preview-dark"><div class="theme-mini-window"></div></div>
       <strong>Dark ${currentThemeMode==='dark'?'<span class="theme-check">Active</span>':''}</strong>
-      <span>Mountain lake wallpaper with deep obsidian glass.</span>
+      <span>Deep obsidian glass and night wallpaper.</span>
      </button>
      <button type="button" class="theme-option ${currentThemeMode==='light'?'active':''}" data-theme-pick="light" role="radio" aria-checked="${currentThemeMode==='light'}">
       <div class="theme-preview theme-preview-light"><div class="theme-mini-window"></div></div>
       <strong>Light ${currentThemeMode==='light'?'<span class="theme-check">Active</span>':''}</strong>
-      <span>Butterfly wallpaper with luminous frosted glass.</span>
+      <span>Luminous frosted glass with bright canvas.</span>
      </button>
      <button type="button" class="theme-option ${currentThemeMode==='system'?'active':''}" data-theme-pick="system" role="radio" aria-checked="${currentThemeMode==='system'}">
       <div class="theme-preview theme-preview-system"><div class="theme-mini-window"></div></div>
@@ -968,6 +1047,22 @@ function render(){
       <button type="button" class="seg-btn ${currentGlassMode==='subtle'?'active':''}" data-glass-pick="subtle">Subtle</button>
      </div>
     </div>
+    <div class="setting-row range-setting-row ${currentGlassMode==='full'?'':'is-disabled'}">
+     <div><strong>Glass effect intensity</strong><small>${currentGlassMode==='full'?'Fine-tune frosted transparency and backdrop blur depth.':'Select Full glass above to adjust glass intensity.'}</small></div>
+     <div class="setting-slider-wrap">
+      <input type="range" class="setting-slider" min="10" max="100" step="5" value="${currentGlassIntensity}" data-glass-intensity aria-label="Glass effect intensity" ${currentGlassMode==='full'?'':'disabled'}>
+      <span class="setting-slider-val" id="glassIntensityVal">${currentGlassIntensity}%</span>
+     </div>
+    </div>
+    <div class="setting-row range-setting-row">
+     <div><strong>Wallpaper clarity</strong><small>Reduce backdrop tint so your selected wallpaper shines through clearly.</small></div>
+     <div class="setting-slider-wrap">
+      <input type="range" class="setting-slider" min="25" max="100" step="5" value="${currentBgClarity}" data-bg-clarity aria-label="Wallpaper clarity">
+      <span class="setting-slider-val" id="bgClarityVal">${currentBgClarity}%</span>
+     </div>
+    </div>
+    ${renderBgSwatches('dark',darkWallpaperChoice,darkCustomWallpaper)}
+    ${renderBgSwatches('light',lightWallpaperChoice,lightCustomWallpaper)}
    </section>`;
   const storagePercent=storageStatus.quotaMB>0?Math.min(100,Math.max(2,Math.round(storageStatus.usageMB/storageStatus.quotaMB*100))):0;
   const playbackHtml=`
@@ -1406,6 +1501,22 @@ async function importShared(){
  location.hash='library';
 }
 
+view.oninput=e=>{
+ const glassSlider=e.target.closest('[data-glass-intensity]');
+ if(glassSlider){
+  currentGlassIntensity=normalizeGlassIntensity(glassSlider.value);
+  const valEl=$('#glassIntensityVal');if(valEl)valEl.textContent=`${currentGlassIntensity}%`;
+  applyAppearanceTokens(resolveEffectiveTheme(currentThemeMode,themeMedia?themeMedia.matches:true),true);
+  return;
+ }
+ const claritySlider=e.target.closest('[data-bg-clarity]');
+ if(claritySlider){
+  currentBgClarity=normalizeBgClarity(claritySlider.value);
+  const valEl=$('#bgClarityVal');if(valEl)valEl.textContent=`${currentBgClarity}%`;
+  applyAppearanceTokens(resolveEffectiveTheme(currentThemeMode,themeMedia?themeMedia.matches:true),true);
+ }
+};
+
 view.onclick=async e=>{
  const themePick=e.target.closest('[data-theme-pick]');
  if(themePick){
@@ -1419,6 +1530,44 @@ view.onclick=async e=>{
   applyTheme(currentThemeMode,glassPick.dataset.glassPick,true);
   render();
   toast(currentGlassMode==='full'?'Full glass blur enabled':'Subtle glass surface enabled');
+  return;
+ }
+ const bgPick=e.target.closest('[data-bg-pick]');
+ if(bgPick){
+  const [kind,choice]=bgPick.dataset.bgPick.split(':');
+  if(kind==='light')lightWallpaperChoice=normalizeWallpaperChoice('light',choice);
+  else darkWallpaperChoice=normalizeWallpaperChoice('dark',choice);
+  applyAppearanceTokens(resolveEffectiveTheme(currentThemeMode,themeMedia?themeMedia.matches:true),true);
+  render();
+  toast(`${kind==='light'?'Light':'Dark'} mode background updated`);
+  return;
+ }
+ const bgUpload=e.target.closest('[data-bg-upload]');
+ if(bgUpload){
+  const kind=bgUpload.dataset.bgUpload==='light'?'light':'dark';
+  pickFiles('image/*,.jpg,.jpeg,.png,.webp,.heic',false,async([imgFile])=>{
+   if(!imgFile)return;
+   try{
+    const dataUrl=await fileToCoverDataUrl(imgFile,1440);
+    await tx('kv','readwrite',s=>s.put(dataUrl,`bg.custom.${kind}`));
+    if(kind==='light'){lightCustomWallpaper=dataUrl;lightWallpaperChoice='custom'}
+    else{darkCustomWallpaper=dataUrl;darkWallpaperChoice='custom'}
+    applyAppearanceTokens(resolveEffectiveTheme(currentThemeMode,themeMedia?themeMedia.matches:true),true);
+    render();
+    toast(`Custom ${kind} background saved`);
+   }catch{toast('Could not read that image. Try a JPG, PNG, or WebP.')}
+  });
+  return;
+ }
+ const bgReset=e.target.closest('[data-bg-reset]');
+ if(bgReset){
+  const kind=bgReset.dataset.bgReset==='light'?'light':'dark';
+  await tx('kv','readwrite',s=>s.delete(`bg.custom.${kind}`)).catch(()=>{});
+  if(kind==='light'){lightCustomWallpaper='';if(lightWallpaperChoice==='custom')lightWallpaperChoice='default'}
+  else{darkCustomWallpaper='';if(darkWallpaperChoice==='custom')darkWallpaperChoice='default'}
+  applyAppearanceTokens(resolveEffectiveTheme(currentThemeMode,themeMedia?themeMedia.matches:true),true);
+  render();
+  toast(`Reset custom ${kind} background`);
   return;
  }
  const tabBtn=e.target.closest('[data-settings-tab]');
@@ -1812,16 +1961,6 @@ if('mediaSession'in navigator){
   stop:()=>stopCurrentTrack(),
   previoustrack:()=>P.prev(),
   nexttrack:()=>P.next(),
-  seekbackward:details=>{
-   const offset=Number(details?.seekOffset)||10;
-   const current=cur()?.source==='apple-musickit'?Number(getAppleMusicSnapshot().currentTime||0):Number(audio.currentTime||0);
-   seekCurrentTrack(Math.max(0,current-offset));
-  },
-  seekforward:details=>{
-   const offset=Number(details?.seekOffset)||10;
-   const current=cur()?.source==='apple-musickit'?Number(getAppleMusicSnapshot().currentTime||0):Number(audio.currentTime||0);
-   seekCurrentTrack(current+offset);
-  },
   seekto:details=>{
    if(!Number.isFinite(details?.seekTime))return;
    if(details.fastSeek&&cur()?.source!=='apple-musickit'&&typeof audio.fastSeek==='function'){
@@ -1831,8 +1970,17 @@ if('mediaSession'in navigator){
    }
    seekCurrentTrack(details.seekTime);
   }
- });
+ },QUEUE_MEDIA_SESSION_ACTIONS);
+ clearMediaSessionHandlers(navigator.mediaSession,['seekbackward','seekforward']);
 }
+document.addEventListener('visibilitychange',()=>{
+ const t=cur();
+ if(t)syncMediaSession({track:t,forceMetadata:document.hidden,forcePosition:true});
+ if(!document.hidden&&t){
+  const isApple=t.source==='apple-musickit';
+  if(isApple&&isAppleMusicPlaying())syncAppleProgress();
+ }
+});
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='Enter'&&e.target.matches('[role=button]'))e.target.click();else if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();P.toggle()}else if(e.shiftKey&&e.key==='ArrowRight')P.next();else if(e.shiftKey&&e.key==='ArrowLeft')P.prev()});
 let deferredInstallPrompt=null;
 const installButton=$('#install'),installDismiss=$('#installDismiss'),installDock=$('#installDock'),installHelpDialog=$('#installHelp');
@@ -1872,11 +2020,17 @@ addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredIn
 addEventListener('appinstalled',()=>{deferredInstallPrompt=null;markInstalled();toast('Rythm is installed on this device')});
 syncInstallState();
 if(typeof navigator.getInstalledRelatedApps==='function')navigator.getInstalledRelatedApps().then(apps=>{if(apps?.length)markInstalled()}).catch(()=>{});
+const scheduleCassettePreload=(warmAssets=true)=>{
+ const run=()=>{try{preloadCassetteEngine?.({warmAssets})}catch{}};
+ if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:1600});
+ else setTimeout(run,350);
+};
 if('serviceWorker' in navigator){
  let refreshing=false;
  const handleWaitingWorker=worker=>{
   if(!worker)return;
   waitingSw=worker;
+  scheduleCassettePreload(true);
   const updBtn=$('#update');
   if(updateMode==='auto'){
    try{worker.postMessage('skip')}catch{}
@@ -1888,6 +2042,7 @@ if('serviceWorker' in navigator){
  navigator.serviceWorker.addEventListener('controllerchange',()=>{
   if(refreshing)return;
   refreshing=true;
+  scheduleCassettePreload(true);
   location.reload();
  });
  navigator.serviceWorker.register(new URL('./sw.js',import.meta.url),{
@@ -1908,11 +2063,17 @@ if('serviceWorker' in navigator){
 }
 addEventListener('hashchange',render);
 addEventListener('resize',()=>{if(!$('#nowPlaying').hidden){ensureDesktopLyricsOpen();syncNpPagerDots()}});
-lib={...lib,...await tx('kv','readonly',s=>s.get('lib')).catch(()=>null)};
+const [savedLib,savedDarkBg,savedLightBg]=await Promise.all([
+ tx('kv','readonly',s=>s.get('lib')).catch(()=>null),
+ tx('kv','readonly',s=>s.get('bg.custom.dark')).catch(()=>''),
+ tx('kv','readonly',s=>s.get('bg.custom.light')).catch(()=>'')
+]);
+if(typeof savedDarkBg==='string'&&savedDarkBg)darkCustomWallpaper=savedDarkBg;
+if(typeof savedLightBg==='string'&&savedLightBg)lightCustomWallpaper=savedLightBg;
+applyTheme(currentThemeMode,currentGlassMode,false);
+lib={...lib,...savedLib};
 if(!lib.stats||typeof lib.stats!=='object')lib.stats={};
 for(const key of ['likes','recent','queue'])lib[key]=(Array.isArray(lib[key])?lib[key]:[]).filter(track=>!isTransientTrack(track)&&hasRythmPlayback(track));
 lib.playlists=(Array.isArray(lib.playlists)?lib.playlists:[]).map(playlist=>({...playlist,tracks:(playlist.tracks||[]).filter(track=>!isTransientTrack(track)&&hasRythmPlayback(track))}));
 audio.volume=$('#vol').value=lib.volume;refreshStorageStatus();render();load(false,lib.pos);
-const scheduleCassettePreload=()=>{try{preloadCassetteEngine?.()}catch{}};
-if(typeof requestIdleCallback==='function')requestIdleCallback(scheduleCassettePreload,{timeout:2000});
-else setTimeout(scheduleCassettePreload,900);
+scheduleCassettePreload(true);
