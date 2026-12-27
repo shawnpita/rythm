@@ -296,6 +296,12 @@ function switchPrimaryAudioElement(next){
  bindPrimaryAudioEvents(audio);
  audio.volume=lib.volume;
 }
+function replaceSpareAudioDeck(){
+ const old=deckB,fresh=document.createElement('audio');
+ fresh.id='audioDeckB';fresh.preload='metadata';fresh.volume=audio?.volume??lib.volume;fresh.muted=!!audio?.muted;
+ if(old?.parentNode)old.replaceWith(fresh);else document.body.append(fresh);
+ deckB=fresh;
+}
 async function load(play=true,at=0,candidateIndex=0){
  cancelCrossfade();
  const t=cur(), id=++loadId; if(!t)return;
@@ -334,8 +340,10 @@ async function load(play=true,at=0,candidateIndex=0){
  }
  if(!src){audio.pause();audio.removeAttribute('src');return toast('This result does not contain a direct audio stream.')}
  // Keep a native, unprocessed deck available for streams that the browser will not expose to Web Audio.
- if(soundEffects.isEnabled()&&!soundEffects.canProcessSource(src)&&soundEffects.isAttached(audio)&&deckB&&!soundEffects.isAttached(deckB)){
-  audio.pause();switchPrimaryAudioElement(deckB);
+ if(soundEffects.isEnabled()&&!soundEffects.canProcessSource(src)&&soundEffects.isAttached(audio)&&deckB){
+  audio.pause();
+  if(soundEffects.isAttached(deckB))replaceSpareAudioDeck();
+  switchPrimaryAudioElement(deckB);
  }
  if(soundEffects.isEnabled()&&soundEffects.canProcessSource(src)){
   try{soundEffects.attachCurrentAudio(src)}catch(error){console.warn('[Rythm EQ]',error)}
