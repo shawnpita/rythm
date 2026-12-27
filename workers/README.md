@@ -75,7 +75,7 @@ Only after receiving that written approval, add these Cloudflare Worker secrets:
 - `SOUNDCLOUD_MULTI_CATALOGUE_APPROVED` = `true`
 - `SOUNDCLOUD_MULTI_CATALOGUE_LICENSE_REFERENCE` = the reference/identifier of SoundCloud's written approval
 
-Deploy the Worker and check `/soundcloud/status` for `ready: true`. The route uses application-level OAuth client credentials for public resources and only returns streams SoundCloud marks playable. AAC HLS is preferred; it does not download or persist SoundCloud audio. Rythm retains SoundCloud attribution (uploader, logo and original permalink) in results and Now Playing, and leaves SoundCloud items out of durable likes, playlists, recent history, downloads and offline storage.
+Deploy the Worker and check `/soundcloud/status` for `ready: true`. The route uses application-level OAuth client credentials for public resources and only returns streams SoundCloud marks playable. AAC HLS is preferred; it does not download or persist SoundCloud audio. Rythm retains SoundCloud attribution (uploader, logo and original permalink) in results and Now Playing, and leaves SoundCloud items out of durable likes, playlists, recent history, downloads and offline storage. The access token and its single-use refresh token are stored in the shared global MusicBrainz Durable Object, so all Worker isolates reuse one application token instead of separately requesting new credentials.
 
 ## Security and terms
 
