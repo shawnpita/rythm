@@ -188,9 +188,19 @@ export class StreamResolver {
       provider.id || 'Music provider'
     ).then(results => ({ provider, results: Array.isArray(results) ? results : [] })));
 
-    const [settledProviders, identity] = await Promise.all([
+    const previewTask = this.previewProvider
+      ? deadline(
+          Promise.resolve().then(() => this.previewProvider.search(rawQuery, requestedIdentity)),
+          this.previewTimeoutMs,
+          'Preview catalogue'
+        ).then(results => ({ results: Array.isArray(results) ? results : [] }))
+          .catch(error => ({ error }))
+      : Promise.resolve({ results: [] });
+
+    const [settledProviders, identity, previewOutcome] = await Promise.all([
       Promise.allSettled(providerTasks),
-      identityTask
+      identityTask,
+      previewTask
     ]);
 
     if (identity?.title) {
@@ -272,18 +282,14 @@ export class StreamResolver {
     const variants = groupCandidates(relatedCandidates, canonical, true)
       .slice(0, 20);
 
-    // Only hit the preview catalogue when no exact full-length source
-    // was found. This avoids an unnecessary request on successful searches.
+    // Always include verified short previews, even when a full-length source
+    // or alternate version exists. The request runs alongside the other catalogues.
     let previews = [];
-    if (!tracks.length && !variants.length && this.previewProvider) {
-      try {
-        const previewQuery = [canonical.title, canonical.artist].filter(Boolean).join(' ') || rawQuery;
-        const previewResults = await deadline(
-          this.previewProvider.search(previewQuery, canonical),
-          this.previewTimeoutMs,
-          'Preview catalogue'
-        );
-        previews = (previewResults || []).map(candidate => {
+    if (this.previewProvider) {
+      if (previewOutcome.error) {
+        status.push('Preview catalogue unavailable: ' + (previewOutcome.error?.message || 'request failed'));
+      } else {
+        previews = (previewOutcome.results || []).map(candidate => {
           const matchCandidate = candidateForMatching(candidate);
           matchCandidate.isPreview = candidate.isPreview === true || matchCandidate.isPreview === true;
           candidate.match = scoreCandidate(canonical, matchCandidate);
@@ -291,8 +297,6 @@ export class StreamResolver {
         }).filter(candidate => candidate.match.accepted)
           .sort(compareCandidates)
           .map(candidate => trackFromCandidate(candidate, canonical, [candidate]));
-      } catch (error) {
-        status.push('Preview catalogue unavailable: ' + (error?.message || 'request failed'));
       }
     }
 
