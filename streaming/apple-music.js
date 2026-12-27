@@ -2,6 +2,7 @@ let musicKitInstance = null;
 let musicKitPromise = null;
 let musicKitScriptPromise = null;
 let tokenCache = { value: '', expiresAt: 0 };
+let musicAuthorized = false;
 let musicKitConfig = { proxyBaseUrl: '', storefront: 'ug' };
 
 function cleanProxy(value = '') {
@@ -105,7 +106,8 @@ export async function authorizeAppleMusic(options = {}) {
   if (typeof music.authorize !== 'function') {
     throw new Error('This Apple MusicKit version does not expose browser authorization.');
   }
-  await music.authorize();
+  if (music.isAuthorized !== true && !musicAuthorized) await music.authorize();
+  musicAuthorized = true;
   return music;
 }
 
@@ -155,7 +157,8 @@ export async function searchAppleMusicTracks(query, options = {}) {
 export async function playAppleMusicTrack(track, options = {}) {
   const songId = currentAppleTrackId(track);
   if (!songId) throw new Error('This Apple Music result has no catalogue song ID.');
-  const music = await authorizeAppleMusic(options);
+  const music = await getAppleMusicKit(options);
+  if (music.isAuthorized !== true && !musicAuthorized) await authorizeAppleMusic(options);
   if (typeof music.setQueue === 'function') {
     const queue = await music.setQueue({ song: songId });
     const player = playerFor(music);
