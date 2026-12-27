@@ -8,7 +8,8 @@ import {THEME_STORAGE_KEY,GLASS_STORAGE_KEY,GLASS_INTENSITY_STORAGE_KEY,BG_CLARI
 import {AUTO_LYRICS_STORAGE_KEY,isSupportedAudioFile,inferAudioMimeType,buildLyricsLines,fetchLyricsForTrack,findActiveLyricIndex} from './lyrics.js';
 import {MIX_BLEND_STORAGE_KEY,MIX_DURATION_STORAGE_KEY,UPDATE_MODE_STORAGE_KEY,normalizeUpdateMode,normalizeCrossfadeSeconds,recordTrackPlay,getTrackPlayCount,mergeTrackPools,computePersonalizedTopTen,computePersonalizedTopArtists,summarizeQueueGenres,synchronizeQueueOrder,extractDominantColorFromImage} from './rythm-engine.js';
 import {QUEUE_MEDIA_SESSION_ACTIONS,clearMediaSessionHandlers,registerMediaSessionHandlers,updateMediaSessionState} from './media-session.js';
-const $=s=>document.querySelector(s), audio=$('#audio'), deckB=$('#audioDeckB'), view=$('#view');
+const $=s=>document.querySelector(s), view=$('#view');
+let audio=$('#audio'), deckB=$('#audioDeckB');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 try { ['rythm.jamendoClientId','rythm.listenbrainzUser','rythm.proxyBaseUrl'].forEach(key=>localStorage.removeItem(key)); } catch {}
 window.syncNpPagerDots = () => {};
@@ -529,19 +530,26 @@ async function startMixBlendCrossfade(fadeSeconds){
    if(ratio>=1){
     clearInterval(crossfadeTimer);crossfadeTimer=null;
     const handoffTime=deckB.currentTime||0;
-    const targetSrc=crossfadeSrc;
     const targetBlob=deckBBlobUrl;
     const finishIdx=crossfadeTargetIdx;
     deckBBlobUrl=null;
-    deckB.pause();deckB.removeAttribute('src');deckB.load();
-    crossfadeInProgress=false;crossfadeTargetIdx=-1;crossfadeSrc='';
-    lib.index=finishIdx;
-    if(targetBlob){if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=targetBlob}
-    const swapped=cur();
-    audio.src=targetSrc;audio.load();
-    audio.addEventListener('loadedmetadata',()=>{try{audio.currentTime=handoffTime}catch{}},{once:true});
+    // Promote the already-playing incoming deck instead of restarting its URL
+    // on the old primary element (which introduced a brief audible gap).
+    const outgoingDeck=audio;
+    const incomingDeck=deckB;
+    unbindPrimaryAudioEvents(outgoingDeck);
+    audio=incomingDeck;
+    deckB=outgoingDeck;
+    audio.id='audio';
+    deckB.id='audioDeckB';
+    bindPrimaryAudioEvents(audio);
+    if(blobUrl&&blobUrl!==targetBlob)URL.revokeObjectURL(blobUrl);
+    blobUrl=targetBlob||null;
+    deckB.pause();deckB.removeAttribute('src');deckB.load();deckB.volume=0;
     audio.volume=lib.volume;
-    audio.play().catch(()=>load(true,handoffTime));
+    crossfadeInProgress=false;crossfadeTargetIdx=-1;crossfadeSrc='';
+    lib.index=finishIdx;lib.pos=handoffTime;
+    const swapped=cur();
     if(swapped&&!isTransientTrack(swapped)){
      lib.recent=[swapped,...lib.recent.filter(x=>x.id!==swapped.id)].slice(0,50);
      if(!swapped.live){lib.stats=recordTrackPlay(lib.stats,swapped.id);renderTopArtists(lastTrendingTracks)}
@@ -2034,66 +2042,76 @@ $('#vol').oninput=e=>{
  save();
 };
 let saved=0;
-audio.addEventListener('loadedmetadata',()=>{
- if(cur()?.source==='apple-musickit')return;
- if(currentLyrics.record&&currentLyrics.isEstimated&&isFinite(audio.duration)&&audio.duration>0){
-  const built=buildLyricsLines(currentLyrics.record,audio.duration);
-  currentLyrics={...currentLyrics,...built,activeIndex:-1};
-  renderLyricsPanel();
+const primaryAudioEventHandlers={
+ loadedmetadata:()=>{
+  if(cur()?.source==='apple-musickit')return;
+  if(currentLyrics.record&&currentLyrics.isEstimated&&isFinite(audio.duration)&&audio.duration>0){
+   const built=buildLyricsLines(currentLyrics.record,audio.duration);
+   currentLyrics={...currentLyrics,...built,activeIndex:-1};
+   renderLyricsPanel();
+  }
+  syncMediaSession({forcePosition:true});
+ },
+ durationchange:()=>{
+  if(cur()?.source==='apple-musickit')return;
+  syncMediaSession({forcePosition:true});
+ },
+ ratechange:()=>{
+  if(cur()?.source==='apple-musickit')return;
+  syncMediaSession({forcePosition:true});
+ },
+ timeupdate:()=>{
+  if(cur()?.source==='apple-musickit')return;
+  $('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);
+  $('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);
+  $('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;
+  lib.pos=audio.currentTime;
+  syncActiveLyric(audio.currentTime);
+  syncMediaSession({playbackState:!audio.paused?'playing':'paused'});
+  if(mixBlendEnabled&&!crossfadeInProgress&&!audio.paused&&!cur()?.live&&isFinite(audio.duration)&&audio.duration>mixBlendSeconds+3){
+   const remaining=audio.duration-audio.currentTime;
+   if(remaining>0.4&&remaining<=mixBlendSeconds)startMixBlendCrossfade(remaining);
+  }
+  if(Date.now()-saved>5000){saved=Date.now();save()}
+ },
+ play:()=>{
+  syncMediaSession({playbackState:'playing',forcePosition:true});
+  paint();
+ },
+ playing:()=>{
+  syncMediaSession({playbackState:'playing',forcePosition:true});
+  paint();
+ },
+ pause:()=>{
+  syncMediaSession({playbackState:'paused',forcePosition:true});
+  paint();
+ },
+ ended:()=>{
+  if(crossfadeInProgress)return;
+  syncMediaSession({playbackState:'paused',forcePosition:true});
+  P.next(true);
+ },
+ error:()=>{
+  if(cur()?.source==='apple-musickit')return;
+  const track=cur();
+  const playableCandidates=(track?.streamCandidates||[]).filter(item=>item.streamUrl);
+  if(track&&activeTrackId===track.id&&activeCandidateIndex<playableCandidates.length-1){
+   const next=activeCandidateIndex+1;
+   toast('This stream failed. Trying another available version…');
+   load(true,0,next);return;
+  }
+  if(track?.source==='local')toast('This local file could not be played.');
+  else if(track?.isPreview)toast('The preview could not be played. Try another matching result.');
+  else toast(track?.live?'This station is not responding. Try another.':'This stream could not be played by the provider.');
  }
- syncMediaSession({forcePosition:true});
-});
-audio.addEventListener('durationchange',()=>{
- if(cur()?.source==='apple-musickit')return;
- syncMediaSession({forcePosition:true});
-});
-audio.addEventListener('ratechange',()=>{
- if(cur()?.source==='apple-musickit')return;
- syncMediaSession({forcePosition:true});
-});
-audio.addEventListener('timeupdate',()=>{
- if(cur()?.source==='apple-musickit')return;
- $('#now').textContent=$('#npNow').textContent=clock(audio.currentTime);
- $('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);
- $('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;
- lib.pos=audio.currentTime;
- syncActiveLyric(audio.currentTime);
- syncMediaSession({playbackState:!audio.paused?'playing':'paused'});
- if(mixBlendEnabled&&!crossfadeInProgress&&!audio.paused&&!cur()?.live&&isFinite(audio.duration)&&audio.duration>mixBlendSeconds+3){
-  const remaining=audio.duration-audio.currentTime;
-  if(remaining>0.4&&remaining<=mixBlendSeconds)startMixBlendCrossfade(remaining);
- }
- if(Date.now()-saved>5000){saved=Date.now();save()}
-});
-audio.addEventListener('play',()=>{
- syncMediaSession({playbackState:'playing',forcePosition:true});
- paint();
-});
-audio.addEventListener('playing',()=>{
- syncMediaSession({playbackState:'playing',forcePosition:true});
- paint();
-});
-audio.addEventListener('pause',()=>{
- syncMediaSession({playbackState:'paused',forcePosition:true});
- paint();
-});
-audio.addEventListener('ended',()=>{
- if(crossfadeInProgress)return;
- syncMediaSession({playbackState:'paused',forcePosition:true});
- P.next(true);
-});
-audio.onerror=()=>{
- if(cur()?.source==='apple-musickit')return;
- const track=cur();
- const playableCandidates=(track?.streamCandidates||[]).filter(item=>item.streamUrl);
- if(track&&activeTrackId===track.id&&activeCandidateIndex<playableCandidates.length-1){
-  const next=activeCandidateIndex+1;
-  toast('This stream failed. Trying another available version…');
-  load(true,0,next);return;
- } if(track?.source==='local')toast('This local file could not be played.');
- else if(track?.isPreview)toast('The preview could not be played. Try another matching result.');
- else toast(track?.live?'This station is not responding. Try another.':'This stream could not be played by the provider.');
 };
+function bindPrimaryAudioEvents(el){
+ Object.entries(primaryAudioEventHandlers).forEach(([name,handler])=>el.addEventListener(name,handler));
+}
+function unbindPrimaryAudioEvents(el){
+ Object.entries(primaryAudioEventHandlers).forEach(([name,handler])=>el.removeEventListener(name,handler));
+}
+bindPrimaryAudioEvents(audio);
 if('mediaSession'in navigator){
  registerMediaSessionHandlers(navigator.mediaSession,{
   play:()=>playCurrentTrack(),
