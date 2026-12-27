@@ -456,7 +456,7 @@ export default {
       const raw = String(url.searchParams.get('url') || '').trim();
       let target;
       try { target = new URL(raw); } catch { return json({ error: 'A SoundCloud URL is required.' }, 400, cors); }
-      const host = target.hostname.toLowerCase().replace(/^www\\./, '');
+      const host = target.hostname.toLowerCase().replace(/^www\./, '');
       const parts = target.pathname.split('/').filter(Boolean);
       if (target.protocol !== 'https:' || host !== 'soundcloud.com' ||
           target.username || target.password || parts.length < 1 || parts.length > 2 ||
