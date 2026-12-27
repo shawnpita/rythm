@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Rythm</title><meta name="theme-color" content="#17131f"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap"><link rel="stylesheet" href="style.css"></head><body>
+<nav><b>Rythm</b><a href="#home">Home</a><a href="#search">Search</a><a href="#radio">Radio</a><a href="#library">Library</a><button id="install" hidden>Install</button><button id="update" hidden>Update app</button></nav>
+<main id="view"></main>
+<aside id="queue" hidden></aside>
+<footer id="player"><div id="art" role="button" tabindex="0" aria-label="Expand player"></div><div id="meta"><strong>Nothing playing</strong><span>Pick a track or station</span></div>
+<div id="ctl"><button data-p="shuffle">Shuffle</button><button data-p="prev" aria-label="Previous">⏮</button><button data-p="toggle" id="pp" aria-label="Play or pause">▶</button><button data-p="next" aria-label="Next">⏭</button><button data-p="repeat">Repeat: off</button></div>
+<div id="time"><span id="now">0:00</span><input id="seek" type="range" max="1000" value="0" aria-label="Seek"><span id="dur">0:00</span></div>
+<div id="extra"><button data-p="like">Like</button><button data-p="queue">Queue</button><button data-p="mute">Mute</button><input id="vol" type="range" max="1" step=".01" value="1" aria-label="Volume"></div></footer>
+<dialog id="pick"></dialog><div id="toast" role="status"></div><audio id="audio" preload="metadata"></audio><script type="module" src="app.js"></script></body></html>

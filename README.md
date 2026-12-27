@@ -1,2 +1,34 @@
-# rythm
-music app
+# Rythm
+
+Rythm is a serverless, browser-first music PWA. It is designed to be hosted as static files on GitHub Pages. There is no Rythm backend and no user account is required.
+
+## Included in this starter build
+
+- Audius-powered track discovery, search and streaming. Public read endpoints are used without embedding a private API secret. API availability and rate limits are controlled by Audius.
+- Live internet radio discovery through Radio Browser. Results are filtered to HTTPS, non-HLS station URLs because browser playback support varies by format.
+- A persistent audio player with play/pause, previous/next, seek, volume, shuffle, repeat, likes and a queue.
+- Local playlists, liked tracks, recently played items and imported audio files stored in IndexedDB.
+- Export/import of a JSON backup for likes and playlists. Audio files themselves are not included in that backup.
+- Track downloads only when Audius marks the track downloadable and not download-gated. Downloads are still subject to the provider's current access rules and browser support.
+- A web app manifest and service worker that cache the application shell, not third-party music streams.
+
+## Offline behaviour
+
+The app shell can open offline after it has been cached. Imported local audio files remain available on the device while browser storage is retained. Audius streams and live radio require an internet connection. This build does not cache Audius streams for offline listening. Local library data and playlists are stored only in the current browser profile; there is no cross-device sync.
+
+## Deploy on GitHub Pages
+
+1. Open **Settings → Pages** in the `rythm` repository.
+2. Choose **Deploy from a branch**.
+3. Select `main` and the `/ (root)` folder, then save.
+4. The project URL will be `https://shawnpita.github.io/rythm/` once Pages is enabled and deployment completes.
+
+All app asset paths, manifest URLs and the service worker are relative so the project works from the repository subpath. For local testing, run `python3 -m http.server` from this folder and open `http://localhost:8000`.
+
+## Files and service-worker updates
+
+The service worker is `sw.js`. When changing cached app assets, increment the `V` cache version in that file so installed copies fetch the new files.
+
+## Current scope
+
+This is an early functional foundation, not a complete commercial Spotify replacement. It does not provide Spotify's licensed catalogue, cloud accounts, cross-device sync, full artist/album pages, recommendations tailored to a user profile, or guaranteed playback for every radio station. Music availability, streaming permissions, download permissions and API limits remain provider-dependent.
