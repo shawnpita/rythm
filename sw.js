@@ -1,4 +1,4 @@
-const CACHE='rythm-v15-shared-worker-config';
+const CACHE='rythm-v16-global-musicbrainz';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
