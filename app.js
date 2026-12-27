@@ -14,6 +14,10 @@ const soundEffects=createAudioEffects(audio,toast);
 
 async function load(play=true,at=0){
  const t=cur(), id=++loadId; if(!t)return;
+ if(!['audius','jamendo','archive','radio','local'].includes(t.source)){
+  audio.pause();audio.removeAttribute('src');
+  return toast('This is a catalogue reference or short preview, not a full stream. Search for a full playable match.');
+ }
  if(play&&t.source!=='local'&&!navigator.onLine)return toast('You are offline. Only local music can play.');
  let src=t.url;
  if(t.source==='local'){const f=await tx('files','readonly',s=>s.get(t.id));if(id!==loadId)return;if(!f){audio.pause();audio.removeAttribute('src');return toast('That file is no longer stored here')}if(blobUrl)URL.revokeObjectURL(blobUrl);src=blobUrl=URL.createObjectURL(f)}
@@ -25,7 +29,7 @@ async function load(play=true,at=0){
 function mix(){const rest=lib.queue.splice(lib.index+1);for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}lib.queue.push(...rest)}
 function playList(list,i=0){lib.queue=[...list];lib.index=i;if(lib.shuffle){lib.original=[...list];mix()}load()}
 const P={
- toggle(){if(!cur())return;if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
+ toggle(){if(!cur())return;if(!['audius','jamendo','archive','radio','local'].includes(cur().source))return toast('This is a catalogue reference or short preview, not a full stream. Search for a full playable match.');if(!audio.paused)return audio.pause();if(!audio.src||cur().live)return load(true,lib.pos);audio.play().catch(()=>toast('Playback could not start. Tap Play to retry.'))},
  next(auto){if(auto===true&&lib.repeat==='one'){audio.currentTime=0;return audio.play()}if(lib.index<lib.queue.length-1)lib.index++;else if(lib.repeat==='all')lib.index=0;else return;load()},
  prev(){if(!cur())return;if(audio.currentTime>3&&!cur().live)return audio.currentTime=0;lib.index=lib.index?lib.index-1:lib.queue.length-1;load()},
  shuffle(){if(!cur())return toast('Play something first');lib.shuffle=!lib.shuffle;if(lib.shuffle){lib.original=[...lib.queue];mix()}else if(lib.original){const id=cur().id;lib.queue=lib.original;lib.index=Math.max(0,lib.queue.findIndex(t=>t.id===id))}paint();save()},

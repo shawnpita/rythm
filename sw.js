@@ -1,4 +1,4 @@
-const CACHE='rythm-v11-shell';
+const CACHE='rythm-v12-shell';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=['./','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js','./manifest.webmanifest','./rythm-icon-192.png','./rythm-icon.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
