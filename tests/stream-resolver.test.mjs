@@ -201,3 +201,58 @@ test('retries direct-stream providers with canonical metadata after a plain-text
   assert.equal(result.tracks[0].source, 'audius');
   assert.equal(result.tracks[0].url, 'https://audio.test/moonlight.mp3');
 });
+
+
+test('preserves SoundCloud AAC HLS playback metadata and session-only attribution', async () => {
+  const resolver = new StreamResolver({
+    identityLookup: async () => ({
+      title: 'Moonlight',
+      artist: 'Castlebeat',
+      durationMs: 239000,
+      isrcs: []
+    }),
+    providers: [{
+      id: 'soundcloud',
+      priority: 5,
+      search: async () => [{
+        providerId: 'soundcloud',
+        title: 'Moonlight',
+        artist: 'Castlebeat',
+        streamUrl: 'https://playback.media-streaming.soundcloud.cloud/track/aac_160k/playlist.m3u8',
+        durationMs: 239000,
+        isHls: true,
+        isEphemeral: true,
+        providerLogo: 'https://developers.soundcloud.com/assets/logo_big_white.png',
+        attribution: 'Creator: CASTLEBEAT · Source: SoundCloud',
+        pageUrl: 'https://soundcloud.com/castlebeat/moonlight',
+        track: {
+          id: 'soundcloud:tracks:123',
+          title: 'Moonlight',
+          artist: 'Castlebeat',
+          url: 'https://playback.media-streaming.soundcloud.cloud/track/aac_160k/playlist.m3u8',
+          durationMs: 239000,
+          isHls: true,
+          isEphemeral: true,
+          uploader: 'CASTLEBEAT',
+          providerLogo: 'https://developers.soundcloud.com/assets/logo_big_white.png',
+          attribution: 'Creator: CASTLEBEAT · Source: SoundCloud',
+          page: 'https://soundcloud.com/castlebeat/moonlight'
+        }
+      }]
+    }]
+  });
+  const result = await resolver.search({
+    rawQuery: 'Moonlight by Castlebeat',
+    title: 'Moonlight',
+    artist: 'Castlebeat'
+  });
+  assert.equal(result.tracks.length, 1);
+  const track = result.tracks[0];
+  assert.equal(track.source, 'soundcloud');
+  assert.equal(track.isHls, true);
+  assert.equal(track.isEphemeral, true);
+  assert.equal(track.uploader, 'CASTLEBEAT');
+  assert.match(track.url, /playlist\.m3u8/);
+  assert.equal(track.streamCandidates[0].isHls, true);
+  assert.equal(track.streamCandidates[0].isEphemeral, true);
+});
