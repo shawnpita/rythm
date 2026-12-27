@@ -1643,6 +1643,11 @@ audio.ontimeupdate=()=>{
  $('#dur').textContent=$('#npDur').textContent=cur()?.live?'LIVE':clock(audio.duration);
  $('#seek').value=$('#npSeek').value=audio.currentTime/audio.duration*1000||0;
  lib.pos=audio.currentTime;
+ cassetteStage?.setQueue(lib.queue,lib.index,{
+  playing:!!cur()&&!audio.paused,
+  position:audio.currentTime||0,
+  duration:Number.isFinite(audio.duration)?audio.duration:(cur()?.duration||0)
+ });
  syncActiveLyric(audio.currentTime);
  if(mixBlendEnabled&&!crossfadeInProgress&&!audio.paused&&!cur()?.live&&isFinite(audio.duration)&&audio.duration>mixBlendSeconds+3){
   const remaining=audio.duration-audio.currentTime;
