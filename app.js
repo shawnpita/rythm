@@ -238,9 +238,12 @@ function officialEmbedFor(input){
   if(!match)return {error:'Open the TikTok post, copy its full video link, and paste it here.'};
   return {provider:'TikTok',src:'https://www.tiktok.com/player/v1/'+match[1]+'?music_info=1&description=1',height:700,note:'Official TikTok player. The post may include its original video sound or attached music; TikTok controls availability and playback.'};
  }
- if(host==='soundcloud.com'&&!url.searchParams.has('secret_token')&&url.pathname.split('/').filter(Boolean).length>=2&&!/^\/(?:search|discover|you|stream|charts)(?:\/|$)/.test(url.pathname)){
-  const publicUrl='https://soundcloud.com'+url.pathname.replace(/\/+$/,'');
-  return {provider:'SoundCloud',src:'https://w.soundcloud.com/player/?'+new URLSearchParams({url:publicUrl,auto_play:'false',visual:'true',show_artwork:'true'}),height:450,note:'This recording must be public and enabled for embedding; private, blocked or region-restricted uploads cannot play.'};
+ if(host==='soundcloud.com'&&!url.searchParams.has('secret_token')){
+  const parts=url.pathname.split('/').filter(Boolean);
+  if(parts.length>=1&&parts.length<=2&&!/^(?:search|discover|you|stream|charts|upload|settings)$/i.test(parts[0])){
+   const publicUrl='https://soundcloud.com/'+parts.join('/');
+   return {provider:'SoundCloud',src:'https://w.soundcloud.com/player/?'+new URLSearchParams({url:publicUrl,auto_play:'false',visual:'true',show_artwork:'true',show_comments:'false',show_user:'true'}),height:parts.length===1?500:450,isProfile:parts.length===1,note:parts.length===1?'Official SoundCloud artist player. Choose available tracks from this artist inside the player.':'Official SoundCloud track player. Playback depends on the uploader’s embed permissions and regional availability.'};
+  }
  }
  if(host==='open.spotify.com'){
   const match=url.pathname.match(/^\/(?:embed\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)\/?$/);
@@ -278,6 +281,7 @@ function officialTracksFor(identity){
    art:identity.coverArtUrl||'',
    attribution:'Official embedded player',
    requiresAccount:['Apple Music','Spotify'].includes(parsed.provider),
+   isArtistProfile:parsed.isProfile===true,
    page:relation.url
   };
   if(parsed.provider==='YouTube'){
@@ -286,6 +290,39 @@ function officialTracksFor(identity){
   }else results.push({...base,embedUrl:parsed.src,embedProvider:parsed.provider,embedHeight:parsed.height||315,embedNote:parsed.note||'',playable:true});
  }
  return results;
+}
+
+
+async function soundcloudArtistPlayerFor(identity) {
+ const proxy=String(window.RYTHM_CONFIG?.PROXY_BASE_URL||'').trim().replace(/\/$/,'');
+ const artist=String(identity?.artist||'').trim();
+ if(!proxy||!artist)return null;
+ const relation=(identity.urls||[]).map(item=>item.url||'').find(value=>{
+  try{const u=new URL(value);return u.hostname.replace(/^www\./,'')==='soundcloud.com'&&u.pathname.split('/').filter(Boolean).length===1}catch{return false}
+ });
+ const slug=artist.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+ if(!relation&&!slug)return null;
+ const profile=relation||('https://soundcloud.com/'+slug);
+ try{
+  const response=await fetch(proxy+'/soundcloud/oembed?'+new URLSearchParams({url:profile}),{signal:AbortSignal.timeout(2600)});
+  const data=response.ok?await response.json():null;
+  if(!data?.embedUrl||data.provider!=='SoundCloud')return null;
+  return {
+   id:'soundcloud-profile:'+slug,
+   source:'official-embed',
+   title:artist+' — SoundCloud uploads',
+   artist,
+   art:data.thumbnail||'',
+   embedUrl:data.embedUrl,
+   embedProvider:'SoundCloud',
+   embedHeight:500,
+   embedNote:'Official SoundCloud artist player. Choose an available track in this player; SoundCloud controls playback, embedding permissions and regional availability.',
+   playable:true,
+   isArtistProfile:true,
+   attribution:'SoundCloud · official artist-profile player',
+   page:profile
+  };
+ }catch{return null}
 }
 
 async function searchEverywhere(query){
@@ -330,15 +367,21 @@ function render(){
     ...officialTracks.filter(item=>item.requiresAccount),
     ...appleEmbeds
    ];
+   const artistProfilePlayers=officialTracks.filter(item=>item.isArtistProfile&&!item.requiresAccount);
    const unifiedTracks=[...(result.tracks||[])];
-   for(const official of officialTracks.filter(item=>!item.requiresAccount)){
+   for(const official of officialTracks.filter(item=>!item.requiresAccount&&!item.isArtistProfile)){
     if(!unifiedTracks.some(item=>(item.youtubeVideoId&&item.youtubeVideoId===official.youtubeVideoId)||(item.embedUrl&&item.embedUrl===official.embedUrl)))unifiedTracks.push(official);
    }
    const fullMarkup=unifiedTracks.length
     ? '<section class="full-results"><h2>Full-length options</h2>'+rows(unifiedTracks)+'</section>'
     : '<p class="note">No verified exact full-length source was found. Check alternate versions and platform players below.</p>';
-   const versionMarkup=(result.variants||[]).length
+   let soundcloudProfile=artistProfilePlayers[0]||null;
+   if(!unifiedTracks.length&&!(result.variants||[]).length&&!soundcloudProfile) soundcloudProfile=await soundcloudArtistPlayerFor(result.canonical);
+   const versionMarkup=!unifiedTracks.length&&(result.variants||[]).length
     ? '<section class="version-results"><h2>Other versions & edits</h2><p class="note">Related remixes, covers, live performances, acoustic takes, slowed or sped-up edits—not verified copies of the original studio master.</p>'+rows(result.variants)+'</section>'
+    : '';
+   const soundcloudMarkup=!unifiedTracks.length&&!(result.variants||[]).length&&soundcloudProfile
+    ? '<section class="version-results"><h2>More from '+esc(soundcloudProfile.artist)+'</h2><p class="note">No exact full-track result was verified from the direct catalogues. This is the artist’s official SoundCloud player; choose the requested track inside it.</p>'+rows([soundcloudProfile])+'</section>'
     : '';
    const accountMarkup=accountPlayers.length
     ? '<section class="account-players"><h2>Platform players</h2><p class="note">Playback length depends on the platform, your account and regional availability. These are not verified free full-track streams.</p>'+rows(accountPlayers)+'</section>'
@@ -350,7 +393,7 @@ function render(){
     : '';
    const searchTerms=encodeURIComponent([result.canonical?.title||query,result.canonical?.artist||''].filter(Boolean).join(' '));
    const discoveryMarkup='<section class="version-discovery"><h2>Search more versions</h2><p class="note">Find public uploads on other platforms, then paste the post or track link above to use its official player.</p><p><a href="https://www.tiktok.com/search?q='+searchTerms+'" target="_blank" rel="noopener noreferrer">TikTok edits ↗</a> · <a href="https://soundcloud.com/search/sounds?q='+searchTerms+'" target="_blank" rel="noopener noreferrer">SoundCloud uploads ↗</a></p></section>';
-   $('#res').innerHTML=fullMarkup+versionMarkup+accountMarkup+previewMarkup+discoveryMarkup;
+   $('#res').innerHTML=fullMarkup+versionMarkup+soundcloudMarkup+accountMarkup+previewMarkup+discoveryMarkup;
    paint();
   };
  }
