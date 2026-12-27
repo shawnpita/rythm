@@ -106,7 +106,14 @@ export async function lookupRecording(query, { getCache = async () => null, setC
       const chosenByTitle = (results.recordings || []).find(item => item.title === best.title && creditsToArtist(item['artist-credit'] || []) === best.artist) || chosen;
       const id = chosenByTitle.id;
       const detailParams = new URLSearchParams({ inc: 'url-rels+artist-credits+isrcs+releases', fmt: 'json' });
-      recording = await musicBrainzJson('recording/' + encodeURIComponent(id) + '?' + detailParams);
+      // The recording search response already contains title, artist, release and duration.
+      // Keep that verified identity if the optional detail/relations request is temporarily unavailable.
+      try {
+        recording = await musicBrainzJson('recording/' + encodeURIComponent(id) + '?' + detailParams);
+      } catch (error) {
+        recording = chosenByTitle;
+        console.debug('[Rythm identity] MusicBrainz detail lookup unavailable; using matched search result', error);
+      }
     }
   }
 
