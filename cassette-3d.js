@@ -21,7 +21,10 @@ function ensureThree() {
 }
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-const trackKey = track => String(track?.id || [track?.source, track?.title, track?.artist].filter(Boolean).join(':') || '');
+const trackKey = track => [
+  track?.id || [track?.source, track?.title, track?.artist].filter(Boolean).join(':') || '',
+  track?.title || '', track?.artist || '', track?.album || '', track?.art || ''
+].map(value => String(value)).join('\u001f');
   let cassetteAudioContext = null;
   const playCassetteSound = kind => {
     const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
