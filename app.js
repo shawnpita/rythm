@@ -183,7 +183,7 @@ function paint(){
   $('#npTitle').textContent=t.title||'Unknown title';
   $('#npArtist').textContent=[t.artist,t.album].filter(Boolean).join(' · ')||'Unknown artist';
   $('#npSource').textContent='RYTHM PLAYER';
-  $('#seek').disabled=!!t.live||!!t.youtubeVideoId;$('#npSeek').disabled=!!t.live||!!t.youtubeVideoId;
+  $('#seek').disabled=!!t.live||!!t.youtubeVideoId||!!t.embedUrl;$('#npSeek').disabled=!!t.live||!!t.youtubeVideoId||!!t.embedUrl;
  }else{
   $('#npTitle').textContent='Nothing playing';$('#npArtist').textContent='Choose a song to get started';
   $('#npSource').textContent='RYTHM PLAYER';$('#npArt').style.backgroundImage='';
