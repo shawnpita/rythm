@@ -1,10 +1,12 @@
-import { compareCandidates, scoreCandidate, normalizeMusicText } from './matching.js';
+import { compareCandidates, scoreCandidate, normalizeMusicText, parseMusicQuery } from './matching.js';
 
 function fallbackIdentity(query) {
+  const parsed = typeof query === 'object' && query ? query : parseMusicQuery(query);
   return {
     mbid: '',
-    title: String(query || '').trim(),
-    artist: '',
+    rawQuery: parsed.rawQuery || String(query || '').trim(),
+    title: String(parsed.title || '').trim(),
+    artist: String(parsed.artist || '').trim(),
     album: '',
     durationMs: 0,
     isrcs: [],
@@ -34,12 +36,18 @@ function trackFromCandidate(candidate, canonical, candidates) {
     attribution: candidate.attribution || sourceTrack.attribution || candidate.providerId,
     page: candidate.pageUrl || sourceTrack.page || '',
     isPreview: candidate.isPreview === true,
-    playable: !!url,
+    youtubeVideoId: candidate.youtubeVideoId || sourceTrack.youtubeVideoId || '',
+    embedUrl: candidate.embedUrl || sourceTrack.embedUrl || '',
+    embedProvider: candidate.embedProvider || sourceTrack.embedProvider || '',
+    playable: !!url || !!candidate.youtubeVideoId || !!sourceTrack.youtubeVideoId || !!candidate.embedUrl,
     matchScore: candidate.match?.score || 0,
     matchDetails: candidate.match || null,
     streamCandidates: candidates.map(item => ({
       providerId: item.providerId,
       streamUrl: item.streamUrl,
+      youtubeVideoId: item.youtubeVideoId || item.track?.youtubeVideoId || '',
+      embedUrl: item.embedUrl || item.track?.embedUrl || '',
+      embedProvider: item.embedProvider || item.track?.embedProvider || '',
       durationMs: item.durationMs,
       quality: item.quality,
       isPreview: item.isPreview,
@@ -60,13 +68,14 @@ export class StreamResolver {
   }
 
   async search(query) {
-    const rawQuery = String(query || '').trim();
+    const parsedQuery = typeof query === 'object' && query ? { ...query } : parseMusicQuery(query);
+    const rawQuery = String(parsedQuery.rawQuery || query || '').trim();
     if (!rawQuery) return { tracks: [], previews: [], status: [] };
-    let canonical = fallbackIdentity(rawQuery);
+    let canonical = fallbackIdentity(parsedQuery);
     const status = [];
     if (this.identityLookup) {
       try {
-        const identity = await this.identityLookup(rawQuery);
+        const identity = await this.identityLookup({ ...parsedQuery, rawQuery });
         if (identity?.title) canonical = { ...canonical, ...identity };
         status.push(identity?.mbid ? 'MusicBrainz identity matched' : 'Music identity unavailable; using strict title/artist matching');
       } catch (error) {
@@ -76,9 +85,18 @@ export class StreamResolver {
 
     const providerQuery = [canonical.artist, canonical.title].filter(Boolean).join(' ') || rawQuery;
     const accepted = [];
-    for (const provider of this.providers) {
+    const providerResults = await Promise.allSettled(this.providers.map(async provider => ({
+      provider,
+      results: await provider.search(providerQuery, canonical)
+    })));
+    for (const settled of providerResults) {
+      const provider = settled.status === 'fulfilled' ? settled.value.provider : null;
+      if (!provider) {
+        status.push('A music provider is temporarily unavailable (' + (settled.reason?.message || 'request failed') + ')');
+        continue;
+      }
       try {
-        const results = await provider.search(providerQuery, canonical);
+        const results = settled.value.results;
         let acceptedFromProvider = 0;
         for (const candidate of results || []) {
           const sourceTrack = candidate.track || {};
@@ -87,11 +105,11 @@ export class StreamResolver {
             ...candidate,
             title: candidate.title || sourceTrack.title || '',
             artist: candidate.artist || sourceTrack.artist || '',
-            streamUrl: candidate.streamUrl || sourceTrack.url || '',
+            streamUrl: candidate.streamUrl || sourceTrack.url || (candidate.youtubeVideoId || sourceTrack.youtubeVideoId ? 'youtube-embed:' + (candidate.youtubeVideoId || sourceTrack.youtubeVideoId) : ''),
             durationMs: candidate.durationMs || sourceTrack.durationMs || 0,
             isrc: candidate.isrc || sourceTrack.isrc || ''
           };
-          const match = scoreCandidate(canonical, matchCandidate);
+          const match = scoreCandidate(canonical, matchCandidate, candidate.youtubeVideoId || sourceTrack.youtubeVideoId ? { durationToleranceMs: 12000 } : {});
           candidate.match = match;
           if (!match.accepted) {
             this.onReject({ providerId: provider.id, candidate, reason: match.rejectionReason, match });
@@ -154,7 +172,9 @@ export class StreamResolver {
   }
 
   async resolve(track) {
-    const query = [track?.artist, track?.title].filter(Boolean).join(' ');
-    return this.search(query);
+    const title = String(track?.title || '').trim();
+    const artist = String(track?.artist || '').trim();
+    const rawQuery = [title, artist].filter(Boolean).join(' by ');
+    return this.search({ rawQuery, title, artist, album: track?.album || '' });
   }
 }
