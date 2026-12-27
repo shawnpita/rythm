@@ -1,4 +1,4 @@
-const CACHE='rythm-v45-mp3juice-shortcut';
+const CACHE='rythm-v46-embedded-discover';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
