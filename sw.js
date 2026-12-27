@@ -1,4 +1,4 @@
-const CACHE='rythm-v16-global-musicbrainz';
+const CACHE='rythm-v17-jamendo-status';
 const ROOT=new URL('./',self.registration.scope);
 const SHELL=[
  './','./index.html','./style.css','./app.js','./providers.js','./audio-effects.js',
