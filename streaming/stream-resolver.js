@@ -125,8 +125,8 @@ export class StreamResolver {
     previewProvider = null,
     onReject = () => {},
     identityTimeoutMs = 1_800,
-    providerTimeoutMs = 5_500,
-    previewTimeoutMs = 5_000
+    providerTimeoutMs = 4_500,
+    previewTimeoutMs = 2_500
   } = {}) {
     this.identityLookup = identityLookup;
     this.providers = [...providers].sort((a, b) => a.priority - b.priority);
