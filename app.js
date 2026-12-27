@@ -711,7 +711,7 @@ function rows(list,pl){
   const details=creditParts.length?'<details class="result-details"><summary>Track details</summary><p>'+esc(creditParts.join(' · '))+'</p></details>':'';
   const soundCloudCredit=t.source==='soundcloud'&&t.page?'<a class="soundcloud-attribution" href="'+esc(t.page)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(t.providerLogo||'')+'" alt="SoundCloud"><span>Original track on SoundCloud</span></a>':'';
   const appleCredit=t.source==='apple-musickit'?'<span class="result-badge">Apple Music · subscriber playback</span>':'';
-  return '<div class="row music-result" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<span class="track-thumb-wrap"><span class="cover-fallback" aria-hidden="true">♫</span><img src="'+esc(t.art)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>':'<span class="track-thumb-wrap"><span class="cover-fallback" aria-hidden="true">♫</span></span>')+'<div class="music-result-main" data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.album?' · '+esc(t.album):'')+(t.duration?' · '+clock(t.duration):'')+'</span></div>'+badge+actions+(t.download&&!transient?'<button data-a="dl">Download</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="down" aria-label="Move down">↓</button><button data-a="drop">Remove</button>':'')+details+soundCloudCredit+appleCredit+'</div>';
+  return '<div class="row music-result" data-id="'+esc(t.id)+'" data-l="'+l+'" data-i="'+i+'">'+(t.art?'<span class="track-thumb-wrap"><span class="cover-fallback" aria-hidden="true">♫</span><img src="'+esc(t.art)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>':'<span class="track-thumb-wrap"><span class="cover-fallback" aria-hidden="true">♫</span></span>')+'<div class="music-result-main" data-a="'+action+'" role="button" tabindex="0"><strong>'+esc(t.title)+'</strong><span>'+esc(t.artist)+(t.album?' · '+esc(t.album):'')+(t.duration?' · '+clock(t.duration):'')+'</span></div>'+badge+actions+(t.download&&!transient?'<button type="button" class="download-to-library-btn" data-a="dl" aria-label="Save '+esc(t.title)+' to Library">↓ Save to Library</button>':t.source==='local'?'<button data-a="edit">Edit info</button><button data-a="export">Export</button><button data-a="forget">Delete</button>':'')+(pl?'<button data-a="up" aria-label="Move up">↑</button><button data-a="down" aria-label="Move down">↓</button><button data-a="drop">Remove</button>':'')+details+soundCloudCredit+appleCredit+'</div>';
  }).join(''):'<p class="note">No playable tracks found.</p>';
 }
 async function searchEverywhere(query){
@@ -949,7 +949,9 @@ function render(){
    const emptyMarkup=!fullMarkup&&!versionMarkup&&!previewMarkup
     ? '<p class="note">No direct-play source matched this recording in the connected catalogues. Try a different title spelling or search for an alternate version.</p>'
     : '';
-   resEl.innerHTML=clearBar+fullMarkup+versionMarkup+previewMarkup+emptyMarkup+'<section id="appleMusicSearch" class="account-players"><h2>Apple Music catalogue</h2><p class="note">Loading catalogue results…</p></section>';
+   const downloadCount=[...exactTracks,...versions].filter(track=>track.download&&!track.isPreview).length;
+   const downloadNote='<p class="discover-download-note">'+(downloadCount?downloadCount+' provider-authorised file'+(downloadCount===1?' is':'s are')+' available to save directly into your Library.':'Download buttons appear only when the source explicitly permits a full-file download.')+' Short previews are listen-only.</p>';
+   resEl.innerHTML=clearBar+downloadNote+fullMarkup+versionMarkup+previewMarkup+emptyMarkup+'<section id="appleMusicSearch" class="account-players"><h2>Apple Music catalogue</h2><p class="note">Loading catalogue results…</p></section>';
    paint();
    try{
     const appleTracks=await searchAppleMusicTracks(searchQuery,{proxyBaseUrl:sharedMusicApi,storefront:'ug'});
@@ -1254,6 +1256,71 @@ async function addLocal(files){
  else if(dupes)toast('Selected audio file is already in your library.');
  else if(skipped)toast('No supported audio file found. Try MP3, M4A, AAC, WAV, or FLAC.');
  render();
+}
+async function downloadToLibrary(track,button){
+ const permittedSources=new Set(['audius','jamendo','archive','openverse','wikimedia']);
+ if(!track||!track.download||!permittedSources.has(String(track.source||''))||track.isPreview){
+  toast('This result does not have an authorised full-file download.');
+  return;
+ }
+ const sourceId=String(track.id||'');
+ const existing=lib.local.find(item=>item.downloadSource===track.source&&item.downloadTrackId===sourceId);
+ if(existing){toast('This track is already in your Library.');if(button){button.textContent='Saved';button.disabled=true}return}
+ const oldLabel=button?.textContent||'↓ Save to Library';
+ if(button){button.disabled=true;button.textContent='Saving…'}
+ let saved=false;
+ try{
+  const downloadUrl=new URL(track.download);
+  if(!['https:','http:'].includes(downloadUrl.protocol))throw new Error('The download link is not a valid HTTPS resource.');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),45000);
+  let response;
+  try{
+   response=await fetch(downloadUrl.href,{mode:'cors',credentials:'omit',signal:controller.signal,cache:'no-store'});
+  }finally{clearTimeout(timeout)}
+  if(!response.ok)throw new Error('The provider returned HTTP '+response.status+'.');
+  const declaredSize=Number(response.headers.get('content-length'))||0;
+  const maxBytes=150*1024*1024;
+  if(declaredSize>maxBytes)throw new Error('This audio file is larger than the 150 MB in-app import limit.');
+  const blob=await response.blob();
+  if(!blob.size)throw new Error('The provider returned an empty audio file.');
+  if(blob.size>maxBytes)throw new Error('This audio file is larger than the 150 MB in-app import limit.');
+  const contentType=String(response.headers.get('content-type')||blob.type||'').split(';')[0].trim().toLowerCase();
+  if(contentType&&!contentType.startsWith('audio/')&&!['application/octet-stream','binary/octet-stream'].includes(contentType)){
+   throw new Error('The provider did not return an audio file.');
+  }
+  const pathMatch=downloadUrl.pathname.match(/\.([a-z0-9]{2,5})$/i);
+  const extension=fileExtension(blob,pathMatch?pathMatch[1].toLowerCase():'mp3');
+  const safeBase=[track.artist||'Unknown artist',track.title||'Downloaded track'].join(' - ')
+   .replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').replace(/\s+/g,' ').trim();
+  const fileName=safeBase+'.'+extension;
+  const mime=contentType.startsWith('audio/')?contentType:inferAudioMimeType({name:fileName,type:''});
+  const file=new File([blob],fileName,{type:mime,lastModified:Date.now()});
+  if(!isSupportedAudioFile(file))throw new Error('The downloaded file format is not supported by Rythm.');
+  const id='local:download:'+String(track.source)+':'+sourceId.replace(/[^a-z0-9:_-]/gi,'_');
+  const stored=new Blob([blob],{type:mime});
+  await tx('files','readwrite',store=>store.put(stored,id));
+  lib.local.unshift({
+   id,source:'local',title:String(track.title||'Downloaded track'),artist:String(track.artist||'Unknown artist'),
+   album:String(track.album||''),duration:Number(track.duration)||0,art:String(track.art||''),file:fileName,
+   downloadSource:String(track.source),downloadTrackId:sourceId,downloadLicense:String(track.license||''),
+   downloadLicenseUrl:String(track.licenseUrl||''),downloadAttribution:String(track.attribution||''),
+   downloadPage:String(track.page||'')
+  });
+  await save();
+  saved=true;
+  if(button){button.textContent='Saved';button.classList.add('is-saved')}
+  toast('Downloaded and saved to your Library.');
+ }catch(error){
+  const message=String(error?.message||'');
+  if(/failed to fetch|network|cors|abort/i.test(message)){
+   toast('This provider blocked the in-app transfer. Try its original source page.');
+  }else{
+   toast(message||'Could not save this download.');
+  }
+ }finally{
+  if(button&&!saved){button.disabled=false;button.textContent=oldLabel}
+ }
 }
 function editLocalTrack(t){
  const original=lib.local.find(x=>x.id===t.id);if(!original)return;
@@ -1658,7 +1725,7 @@ view.onclick=async e=>{
  if(row){const {list,pl}=lists[row.dataset.l],i=+row.dataset.i,t=list[i];if(a==='open'){toast('Track details are available under Track details.');return}if(a==='resolve'||a==='find-full'){const query=[t.title,t.artist].filter(Boolean).join(' ');location.hash='search';setTimeout(()=>{const form=view.querySelector('form');if(form?.elements?.q){form.elements.q.value=query;form.requestSubmit()}},80);return}if(a==='edit'){editLocalTrack(t);return}
   if(a==='play')return playList(list,i,{fromPlaylist:!!pl});if(a==='like')return P.like(t);if(a==='add')return choose(t);
   if(a==='queue'){lib.queue.push(t);lib.original?.push(t);save();paint();return toast('Added to queue')}
-  if(a==='dl'){toast('Starting download');try{const r=await fetch(t.download);if(!r.ok)throw 0;const blob=await r.blob(),ext=fileExtension(blob,'mp3');await saveFile(blob,`${t.artist} - ${t.title}.${ext}`.replace(/[\\/:*?"<>|]/g,'_'))}catch{toast('Download failed. The provider may block browser downloads.')}return}
+  if(a==='dl')return downloadToLibrary(t,b);
   if(a==='export'){const f=await tx('files','readonly',s=>s.get(t.id));return f&&saveFile(f,t.file)}
   if(a==='forget'){if(!await askConfirm('Delete local file','Delete this file from Rythm?','Delete'))return;await tx('files','readwrite',s=>s.delete(t.id));lib.local=lib.local.filter(x=>x.id!==t.id)}
   if(a==='drop')pl.tracks.splice(i,1);
