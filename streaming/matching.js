@@ -3,20 +3,25 @@ const REMASTERED = /\s*[[(]\s*(?:\d{4}\s+)?(?:remaster(?:ed)?|deluxe edition|exp
 const FEATURING = /\b(?:feat(?:uring)?|ft)\.?\s+/gi;
 
 export function parseMusicQuery(value = '') {
-  const rawQuery = String(value || '').trim().replace(/\\s+/g, ' ');
-  const byMatch = rawQuery.match(/^(.+?)\\s+(?:by|from)\\s+(.+)$/i);
-  if (byMatch) {
+  const rawQuery = String(value || '').trim();
+  const lower = rawQuery.toLowerCase();
+  const byIndex = lower.lastIndexOf(' by ');
+  if (byIndex > 0 && byIndex + 4 < rawQuery.length) {
     return {
       rawQuery,
-      title: byMatch[1].trim().replace(/^['“”]|['“”]$/g, ''),
-      artist: byMatch[2].trim().replace(/^['“”]|['“”]$/g, ''),
+      title: rawQuery.slice(0, byIndex).trim().replace(/^['“”]|['“”]$/g, ''),
+      artist: rawQuery.slice(byIndex + 4).trim().replace(/^['“”]|['“”]$/g, ''),
       album: ''
     };
   }
-  const labelledTitle = rawQuery.match(/\\btitle\\s*:\\s*([^,;]+).*?\\bartist\\s*:\\s*([^,;]+)/i);
-  if (labelledTitle) return { rawQuery, title: labelledTitle[1].trim(), artist: labelledTitle[2].trim(), album: '' };
-  const labelledArtist = rawQuery.match(/\\bartist\\s*:\\s*([^,;]+).*?\\btitle\\s*:\\s*([^,;]+)/i);
-  if (labelledArtist) return { rawQuery, title: labelledArtist[2].trim(), artist: labelledArtist[1].trim(), album: '' };
+  if (lower.startsWith('artist:') && lower.includes(' title:')) {
+    const splitAt = lower.indexOf(' title:');
+    return { rawQuery, artist: rawQuery.slice(7, splitAt).trim(), title: rawQuery.slice(splitAt + 7).trim(), album: '' };
+  }
+  if (lower.startsWith('title:') && lower.includes(' artist:')) {
+    const splitAt = lower.indexOf(' artist:');
+    return { rawQuery, title: rawQuery.slice(6, splitAt).trim(), artist: rawQuery.slice(splitAt + 8).trim(), album: '' };
+  }
   return { rawQuery, title: rawQuery, artist: '', album: '' };
 }
 
