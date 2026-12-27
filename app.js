@@ -228,24 +228,24 @@ function officialEmbedFor(input){
   if(host==='youtu.be')id=url.pathname.split('/').filter(Boolean)[0]||'';
   else id=url.searchParams.get('v')||url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/)?.[1]||'';
   if(!/^[A-Za-z0-9_-]{11}$/.test(id))return {error:'Open the actual YouTube video, then paste its watch or share link.'};
-  return {provider:'YouTube',src:'https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1',height:270,note:'Official YouTube player. Full playback depends on the video being available in your region and on YouTube’s own rules.'};
+  return {provider:'YouTube',src:'https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1',height:270,note:'Playback depends on the availability and restrictions of the official video.'};
  }
  if(host==='soundcloud.com'&&!url.searchParams.has('secret_token')&&url.pathname.split('/').filter(Boolean).length>=2&&!/^\/(?:search|discover|you|stream|charts)(?:\/|$)/.test(url.pathname)){
   const publicUrl='https://soundcloud.com'+url.pathname.replace(/\/+$/,'');
-  return {provider:'SoundCloud',src:'https://w.soundcloud.com/player/?'+new URLSearchParams({url:publicUrl,auto_play:'false',visual:'true',show_artwork:'true'}),height:450,note:'Official SoundCloud widget. The track must be public and enabled for embedding; private, blocked or region-limited tracks remain unavailable.'};
+  return {provider:'SoundCloud',src:'https://w.soundcloud.com/player/?'+new URLSearchParams({url:publicUrl,auto_play:'false',visual:'true',show_artwork:'true'}),height:450,note:'This recording must be public and enabled for embedding; private, blocked or region-restricted uploads cannot play.'};
  }
  if(host==='open.spotify.com'){
   const match=url.pathname.match(/^\/(?:embed\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)\/?$/);
   if(!match)return {error:'Paste a Spotify track, album, playlist or episode link.'};
-  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Official Spotify embed. Playback length and availability depend on the listener’s Spotify account, region and the rights-holder’s settings.'};
+  return {provider:'Spotify',src:'https://open.spotify.com/embed/'+match[1]+'/'+match[2]+'?utm_source=generator',height:match[1]==='track'?152:352,note:'Playback length and availability depend on the listener’s account, region and the rights-holder’s settings.'};
  }
  if(host==='music.apple.com'){
   const match=url.pathname.match(/^\/([a-z]{2})\/(album|song|playlist)\/([^/]+)\/(\d+)\/?$/i);
   if(!match)return {error:'This Apple Music link is not a supported song, album or playlist.'};
-  return {provider:'Apple Music',src:'https://embed.music.apple.com'+url.pathname+url.search,height:450,note:'Official Apple Music player. Listeners without an Apple Music session receive previews; signed-in subscribers may play full tracks.'};
+  return {provider:'Apple Music',src:'https://embed.music.apple.com'+url.pathname+url.search,height:450,note:'Listeners without an eligible signed-in subscription may receive previews; full playback depends on account and regional availability.'};
  }
  if((host==='bandcamp.com'||host.endsWith('.bandcamp.com'))&&/^\/EmbeddedPlayer\//.test(url.pathname)){
-  return {provider:'Bandcamp',src:url.href,height:470,note:'Official Bandcamp embedded player. The artist controls which tracks and listening portions are available.'};
+  return {provider:'Bandcamp',src:url.href,height:470,note:'The artist controls which tracks and listening portions are available.'};
  }
  if(host==='bandcamp.com'||host.endsWith('.bandcamp.com'))return {error:'For Bandcamp, open Share/Embed on the album and paste the EmbeddedPlayer URL from its iframe code.'};
  return {error:'Unsupported official player link.'};
