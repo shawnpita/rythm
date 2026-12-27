@@ -216,8 +216,9 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
   youtubeWalk(payload?.contents || payload, node => {
     const card = node.musicCardShelfRenderer;
     const row = node.musicResponsiveListItemRenderer;
-    if (!card && !row) return;
-    const renderer = card || row;
+    const video = node.videoRenderer || node.compactVideoRenderer || node.playlistVideoRenderer;
+    if (!card && !row && !video) return;
+    const renderer = card || row || video;
     const videoId = youtubeVideoId(renderer);
     if (!videoId || seen.has(videoId)) return;
     const flex = (renderer.flexColumns || []).map(column =>
@@ -230,6 +231,10 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
 
     const allRuns = [
       ...(renderer.subtitle?.runs || []),
+      ...(renderer.ownerText?.runs || []),
+      ...(renderer.longBylineText?.runs || []),
+      ...(renderer.shortBylineText?.runs || []),
+      ...(renderer.lengthText?.runs || []),
       ...flex.flatMap(column => column.runs || [])
     ];
     const artistRuns = allRuns.filter(run => {
@@ -239,6 +244,9 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
     });
     const infoText = [
       youtubeRunsText(renderer.subtitle),
+      youtubeRunsText(renderer.ownerText),
+      youtubeRunsText(renderer.longBylineText),
+      youtubeRunsText(renderer.shortBylineText),
       ...flex.slice(1).map(youtubeRunsText)
     ].filter(Boolean).join(' • ');
     const parts = infoText.split(' • ').map(part => part.trim()).filter(Boolean);
@@ -249,7 +257,11 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
       return browse?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType === 'MUSIC_PAGE_TYPE_ALBUM';
     });
     const album = albumRun?.text || parts[1] || '';
-    const durationText = allRuns.map(run => run.text || '').find(text => {
+    const durationText = [
+      ...allRuns.map(run => run.text || ''),
+      youtubeRunsText(renderer.lengthText),
+      youtubeRunsText(renderer.thumbnailOverlays?.[0]?.thumbnailOverlayTimeStatusRenderer?.text)
+    ].find(text => {
       const parts = text.split(':');
       return (parts.length === 2 || parts.length === 3) && parts.every(part => part.trim() !== '' && Number.isFinite(Number(part)));
     }) || '';
@@ -265,7 +277,7 @@ function parseYoutubeMusicSearch(payload, limit = 18) {
     });
     let isAvailable = true;
     youtubeWalk(renderer, child => {
-      if (child.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT' || child.isAvailable === false) {
+      if (child.musicItemRendererDisplayPolicy === 'MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT' || child.isAvailable === false || child.isPlayable === false) {
         isAvailable = false;
       }
     });
