@@ -4507,28 +4507,55 @@ html[data-theme="light"] .rank-source-pill {
   -webkit-backdrop-filter: blur(25px) saturate(138%);
 }
 html[data-theme="light"] .now-playing:not([hidden]) { background: rgba(233, 238, 246, .74); }
+.now-playing::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: min(36vw, 380px);
+  height: min(36vh, 300px);
+  pointer-events: none;
+  opacity: .72;
+  mix-blend-mode: screen;
+  background:
+    linear-gradient(90deg, rgba(var(--np-accent-rgb), .96), rgba(var(--np-accent-rgb), 0)) 18px 18px / 156px 1px no-repeat,
+    linear-gradient(180deg, rgba(var(--np-accent-rgb), .96), rgba(var(--np-accent-rgb), 0)) 18px 18px / 1px 136px no-repeat,
+    linear-gradient(90deg, rgba(var(--np-accent-rgb), .54), rgba(var(--np-accent-rgb), 0)) 18px 28px / 82px 1px no-repeat,
+    linear-gradient(180deg, rgba(var(--np-accent-rgb), .54), rgba(var(--np-accent-rgb), 0)) 28px 18px / 1px 76px no-repeat,
+    radial-gradient(ellipse at 0 0, rgba(var(--np-accent-rgb), .24), transparent 74%);
+  filter: drop-shadow(0 0 8px rgba(var(--np-accent-rgb), .58));
+  animation: npCornerResonance 5.8s ease-in-out infinite;
+}
+@keyframes npCornerResonance {
+  0%, 100% { opacity: .48; filter: drop-shadow(0 0 5px rgba(var(--np-accent-rgb), .38)); }
+  50% { opacity: .96; filter: drop-shadow(0 0 13px rgba(var(--np-accent-rgb), .78)); }
+}
 .np-art-backdrop {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  -webkit-mask-image: radial-gradient(ellipse 105% 84% at 50% 34%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 56%, transparent 94%);
-  mask-image: radial-gradient(ellipse 105% 84% at 50% 34%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 56%, transparent 94%);
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, .96) 0%, rgba(0, 0, 0, .78) 38%, rgba(0, 0, 0, .30) 68%, transparent 90%);
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, .96) 0%, rgba(0, 0, 0, .78) 38%, rgba(0, 0, 0, .30) 68%, transparent 90%);
 }
 @media (min-width: 960px) {
   .np-art-backdrop {
-    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 38%, rgba(0, 0, 0, 0.34) 56%, transparent 71%);
-    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 38%, rgba(0, 0, 0, 0.34) 56%, transparent 71%);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, .98) 0%, rgba(0, 0, 0, .84) 34%, rgba(0, 0, 0, .46) 57%, rgba(0, 0, 0, .12) 70%, transparent 80%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, .98) 0%, rgba(0, 0, 0, .84) 34%, rgba(0, 0, 0, .46) 57%, rgba(0, 0, 0, .12) 70%, transparent 80%);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .now-playing::before { animation: none; }
 }
 .np-art-bg-layer {
   position: absolute;
   inset: -14%;
   background-size: cover;
-  background-position: center;
+  background-position: left center;
   background-repeat: no-repeat;
-  filter: blur(42px) saturate(1.38);
+  filter: blur(38px) saturate(1.42);
   opacity: 0;
   transform: translate3d(0, 0, 0) scale(1.06);
   transition: opacity 720ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -4551,14 +4578,16 @@ html[data-theme="light"] .np-art-bg-layer.has-art.is-active {
 .np-ambient-bg {
   opacity: .74;
   background:
-    radial-gradient(ellipse 58% 72% at 50% 48%, rgba(var(--np-accent-rgb), .24), transparent 68%),
+    radial-gradient(ellipse 62% 82% at 12% 40%, rgba(var(--np-accent-rgb), .28), transparent 70%),
+    radial-gradient(ellipse 60% 78% at 42% 78%, rgba(var(--np-accent-rgb), .10), transparent 70%),
     radial-gradient(ellipse 78% 90% at 8% 100%, rgba(42, 71, 120, .16), transparent 65%),
     linear-gradient(145deg, rgba(10, 12, 20, .62), rgba(8, 9, 15, .90));
 }
 html[data-theme="light"] .np-ambient-bg {
   opacity: .66;
   background:
-    radial-gradient(ellipse 58% 72% at 50% 48%, rgba(var(--np-accent-rgb), .18), transparent 68%),
+    radial-gradient(ellipse 62% 82% at 12% 40%, rgba(var(--np-accent-rgb), .22), transparent 70%),
+    radial-gradient(ellipse 60% 78% at 42% 78%, rgba(var(--np-accent-rgb), .08), transparent 70%),
     linear-gradient(145deg, rgba(247, 249, 253, .70), rgba(229, 235, 243, .88));
 }
 .np-pager-dots { position: absolute !important; }
