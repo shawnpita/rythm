@@ -1,4 +1,4 @@
-const CACHE='rythm-v64-queue-cds-track-menus';
+const CACHE='rythm-v65-queue-layout-liquid-glass-library-memory';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',

@@ -624,56 +624,145 @@ html[data-theme="dark"] .discover-genre-card {
 }
 
 
-/* v64 Discover polish: file-shaped Top Artists holder, folder-tab genres, and right-shifted search. */
+
+
+/* v65: smaller horizontal genre shelf and a clean file-front Top Artists frame. */
 .discover-artists-section {
- position:relative;isolation:isolate;overflow:visible!important;
- padding:24px clamp(13px,1.8vw,20px) 16px!important;
- border:0!important;background:transparent!important;box-shadow:none!important;
+ position:relative;
+ isolation:isolate;
+ z-index:0;
+ overflow:visible!important;
+ min-width:0;
+ padding:26px clamp(13px,1.8vw,20px) 15px!important;
+ border:0!important;
+ border-radius:0!important;
+ background:transparent!important;
+ box-shadow:none!important;
 }
 .discover-artists-section::before {
- content:"";position:absolute;z-index:-2;inset:15px 0 0;
- border:1px solid var(--glass-border-strong,var(--glass-border));border-radius:25px;
- background:linear-gradient(150deg,var(--glass-bg-elevated),var(--glass-bg));box-shadow:var(--glass-shadow);
- clip-path:polygon(0 18px,7% 18px,12% 0,43% 0,48% 18px,100% 18px,100% 100%,0 100%);
+ content:"";
+ position:absolute;
+ z-index:0;
+ inset:18px 0 0;
+ border:1px solid var(--glass-border-strong,var(--glass-border));
+ border-radius:23px;
+ background:linear-gradient(150deg,var(--glass-bg-elevated),var(--glass-bg));
+ box-shadow:var(--glass-shadow);
  pointer-events:none;
 }
 .discover-artists-section::after {
- content:"";position:absolute;z-index:-1;top:1px;left:23px;width:clamp(112px,14vw,168px);height:22px;
- border:1px solid var(--glass-border-strong,var(--glass-border));border-bottom:0;
- border-radius:13px 13px 0 0;background:linear-gradient(180deg,var(--glass-bg-elevated),var(--glass-bg));
+ content:"";
+ position:absolute;
+ z-index:0;
+ top:0;
+ left:22px;
+ width:clamp(116px,14vw,150px);
+ height:19px;
+ border:1px solid var(--glass-border-strong,var(--glass-border));
+ border-bottom:0;
+ border-radius:12px 12px 0 0;
+ background:linear-gradient(180deg,var(--glass-bg-elevated),var(--glass-bg));
  pointer-events:none;
 }
-.discover-artists-section .shelf-heading { position:relative;z-index:2;margin:0 4px 10px; }
-.discover-artists-rail {
- position:relative;z-index:2;margin-top:-7px;
- scroll-snap-type:none!important;scroll-behavior:auto!important;
- overflow-x:auto;overflow-y:hidden;
+.discover-artists-section .shelf-heading {
+ position:relative;
+ z-index:1;
+ margin:0 4px 11px;
 }
-.discover-artists-rail > .discover-artist-card { scroll-snap-align:none; }
-.discover-search-bar button { margin-left:auto;transform:translateX(5px); }
-.discover-genre-grid { align-items:stretch; }
-.discover-genre-card { min-height:236px;aspect-ratio:.94/1;overflow:hidden; }
+.discover-artists-section .discover-artists-rail {
+ position:relative;
+ z-index:1;
+ margin-top:-5px;
+ scroll-snap-type:none!important;
+ scroll-behavior:auto!important;
+ overflow-x:auto;
+ overflow-y:hidden;
+}
+.discover-artists-section .discover-artists-rail > .discover-artist-card { scroll-snap-align:none; }
+
+/* Keep Search close to its input rather than forcing it against the far edge. */
+.discover-search-bar button { margin-left:0!important;transform:translateX(2px); }
+
+/* Genres form a smaller horizontal catalogue shelf instead of oversized tiles. */
+.discover-genre-grid {
+ display:flex!important;
+ align-items:stretch;
+ gap:12px;
+ width:100%;
+ min-width:0;
+ overflow-x:auto;
+ overflow-y:hidden;
+ padding:5px 3px 13px;
+ scroll-snap-type:x proximity;
+ overscroll-behavior-x:contain;
+ scrollbar-width:none;
+ -webkit-overflow-scrolling:touch;
+}
+.discover-genre-grid::-webkit-scrollbar { display:none; }
+.discover-genre-card {
+ flex:0 0 clamp(158px,15vw,184px);
+ width:clamp(158px,15vw,184px);
+ min-width:0;
+ min-height:0!important;
+ height:204px;
+ aspect-ratio:auto;
+ overflow:hidden;
+ border-radius:22px;
+ scroll-snap-align:start;
+}
+.genre-card-banner { height:44%;padding:14px 13px; }
+.genre-banner-brand { font-size:8px; }
 .genre-card-panel {
- inset:28% 0 0;overflow:visible;clip-path:none;
- padding:25px 17px 18px;border-radius:17px 19px 25px 25px;
+ inset:29% 0 0;
+ display:flex;
+ flex-direction:column;
+ align-items:flex-start;
+ padding:22px 13px 12px;
+ overflow:hidden;
+ clip-path:none;
+ border-radius:17px 18px 22px 22px;
 }
 .genre-card-panel::before {
- content:"";position:absolute;top:-14px;left:0;width:47%;height:18px;
- border-radius:12px 12px 0 0;background:linear-gradient(180deg,#747982,#555a63);
- border:1px solid rgba(255,255,255,.14);border-bottom:0;
- box-shadow:0 -4px 12px rgba(0,0,0,.12);
+ content:"";
+ position:absolute;
+ top:-12px;
+ left:0;
+ width:49%;
+ height:16px;
+ border-radius:10px 10px 0 0;
+ background:linear-gradient(180deg,#777d86,#555a63);
+ border:1px solid rgba(255,255,255,.17);
+ border-bottom:0;
+ box-shadow:0 -3px 9px rgba(0,0,0,.12);
 }
 .genre-card-panel > * { position:relative;z-index:1; }
-.genre-card-footer { padding-bottom:1px; }
-@media(max-width:980px) { .discover-genre-card { min-height:224px; } }
+.genre-card-label { margin-bottom:4px;font-size:7px; }
+.genre-card-panel>strong { font-size:15px; }
+.genre-card-description { font-size:9px; }
+.genre-card-footer { margin-top:auto;padding-top:6px; }
+.genre-card-footer b { font-size:21px; }
+.genre-card-open { font-size:9px; }
 @media(max-width:760px) {
- .discover-artists-section { padding:22px 9px 13px!important; }
- .discover-artists-section::before { inset:14px 0 0; }
- .discover-artists-section::after { top:0;left:17px;width:118px;height:20px; }
- .discover-artists-section .shelf-heading { margin:0 3px 8px; }
- .discover-artists-rail { margin-top:-5px; }
- .discover-genre-card { min-height:214px;aspect-ratio:.88/1; }
- .genre-card-panel { padding:23px 12px 15px; }
- .genre-card-panel::before { top:-12px;width:50%;height:16px; }
- .genre-card-footer { padding-top:7px; }
+ .discover-artists-section { padding:23px 9px 12px!important; }
+ .discover-artists-section::before { inset:17px 0 0;border-radius:20px; }
+ .discover-artists-section::after { left:17px;width:116px;height:18px; }
+ .discover-artists-section .shelf-heading { margin:0 3px 9px; }
+ .discover-artists-section .discover-artists-rail { margin-top:-4px; }
+ .discover-genre-grid { gap:10px;padding:4px 2px 11px; }
+ .discover-genre-card { flex-basis:158px;width:158px;height:190px; }
+ .genre-card-banner { padding:12px 11px; }
+ .genre-card-panel { padding:20px 11px 11px; }
+ .genre-card-panel::before { top:-11px;width:50%;height:15px; }
+ .genre-card-panel>strong { font-size:14px; }
+ .genre-card-footer b { font-size:19px; }
+}
+
+/* Stable folder corners on both themes: keep the tab and front in one stacking context. */
+html[data-theme="light"] .discover-artists-section::before,
+html[data-theme="dark"] .discover-artists-section::before {
+ border-color:var(--glass-border-strong,var(--glass-border));
+}
+html[data-theme="light"] .discover-artists-section::after,
+html[data-theme="dark"] .discover-artists-section::after {
+ border-color:var(--glass-border-strong,var(--glass-border));
 }
