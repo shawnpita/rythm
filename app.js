@@ -123,9 +123,9 @@ function applyTheme(mode=currentThemeMode,glass=currentGlassMode,persist=false){
 themeMedia?.addEventListener?.('change',()=>{if(currentThemeMode==='system')applyTheme('system',currentGlassMode,false)});
 applyTheme(currentThemeMode,currentGlassMode,false);
 function renderCdCover(playlist,extraClass=''){
- const art=getPlaylistCoverArt(playlist);
- const safeArt=art?esc(art):'';
- return `<div class="cd-cover ${esc(extraClass)}" role="img" aria-label="${esc(playlist?.name||'Playlist')} cover"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy">${art?`<img class="cd-disc-art" src="${safeArt}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="cd-sheen" aria-hidden="true"></span></div>`;
+ const art=getPlaylistCoverArt(playlist)||'./images/discover-no-art.webp';
+ const safeArt=esc(art);
+ return `<div class="cd-cover ${esc(extraClass)}" role="img" aria-label="${esc(playlist?.name||'Playlist')} cover"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><img class="cd-disc-art" src="${safeArt}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='./images/discover-no-art.webp'"><img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="cd-sheen" aria-hidden="true"></span></div>`;
 }
 function syncPlaylistAtmosphere(playlist,pageEl){
  if(!playlist||!pageEl)return;
@@ -761,7 +761,8 @@ const P={
 function updateNowPlayingCdArtwork(art='',track=null){
  const image=$('#npCdDiscArt'),cover=$('#npCdCover');
  if(!image)return;
- const next=String(art||'').trim();
+ const fallbackArt='./images/discover-no-art.webp';
+ const next=track?String(art||fallbackArt).trim():'';
  if(cover)cover.setAttribute('aria-label',track?((track.title||'Current song')+' by '+(track.artist||'Unknown artist')+' compact disc'):'Current song compact disc');
  if(!next){
   image.dataset.artSrc='';
@@ -770,11 +771,18 @@ function updateNowPlayingCdArtwork(art='',track=null){
   return;
  }
  if(image.dataset.artSrc===next)return;
- image.dataset.artSrc=next;
  image.classList.remove('has-art');
- image.onload=()=>{if(image.dataset.artSrc===next)image.classList.add('has-art')};
- image.onerror=()=>{if(image.dataset.artSrc===next)image.classList.remove('has-art')};
- image.src=next;
+ const loadArtwork=src=>{
+  image.dataset.artSrc=src;
+  image.onload=()=>{if(image.dataset.artSrc===src)image.classList.add('has-art')};
+  image.onerror=()=>{
+   if(image.dataset.artSrc!==src)return;
+   if(src!==fallbackArt){loadArtwork(fallbackArt);return}
+   image.classList.remove('has-art');
+  };
+  image.src=src;
+ };
+ loadArtwork(next);
 }
 function expandPlayer(){
  if(!cur())return toast('Choose a track first');
@@ -804,15 +812,19 @@ function syncNowPlayingQueueCds(){
   node.dataset.npQueueIndex=String(index);
   node.setAttribute('aria-label','Play next: '+(track.title||'Unknown song')+' by '+(track.artist||'Unknown artist'));
   node.title=[track.title,track.artist].filter(Boolean).join(' · ');
-  const art=String(track.art||'').trim(),renderKey=[art,track.title||'',track.artist||''].join('|');
+  const art=String(track.art||'./images/discover-no-art.webp').trim(),renderKey=[art,track.title||'',track.artist||''].join('|');
   if(node.dataset.renderKey!==renderKey){
    node.dataset.renderKey=renderKey;
    node.innerHTML='<span class="cd-cover np-queue-cd-cover"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">'+
-    (art?'<img class="cd-disc-art np-queue-cd-disc-art" src="'+esc(art)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'<span class="np-queue-cd-fallback" aria-hidden="true">♪</span>')+
+    '<img class="cd-disc-art np-queue-cd-disc-art" src="'+esc(art)+'" alt="" loading="lazy" referrerpolicy="no-referrer">'+
     '<img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" draggable="false"><span class="cd-sheen" aria-hidden="true"></span></span>'+
     '<span class="np-queue-cd-caption"><b>'+String(index+1).padStart(2,'0')+'</b><span>'+esc(track.title||'Unknown track')+'</span></span>';
    const discArt=node.querySelector('.np-queue-cd-disc-art');
-   if(discArt){discArt.onload=()=>discArt.classList.add('has-art');discArt.onerror=()=>discArt.remove();if(discArt.complete&&discArt.naturalWidth)discArt.classList.add('has-art')}
+   if(discArt){
+    discArt.onload=()=>discArt.classList.add('has-art');
+    discArt.onerror=()=>{if(discArt.dataset.fallbackApplied!=='1'){discArt.dataset.fallbackApplied='1';discArt.src='./images/discover-no-art.webp';return}discArt.remove()};
+    if(discArt.complete&&discArt.naturalWidth)discArt.classList.add('has-art');
+   }
   }else{
    const rank=node.querySelector('.np-queue-cd-caption b');
    if(rank)rank.textContent=String(index+1).padStart(2,'0');
@@ -850,7 +862,7 @@ function paint(){
  syncNowPlayingQueueCds();
  if(t){
   $('#meta').innerHTML='<strong>'+esc(t.title)+'</strong><span>'+(t.live?'● LIVE · ':'')+esc(t.artist)+'</span>';
-  const safeArt=safeCssUrl(t.art);
+  const safeArt=safeCssUrl(t.art||'./images/discover-no-art.webp');
   updateNowPlayingCdArtwork(t.art||'',t);
   $('#art').style.backgroundImage=safeArt?'url("'+safeArt+'")':'';
   $('#npArt').style.backgroundImage=safeArt?'url("'+safeArt+'")':'';
@@ -1038,56 +1050,61 @@ function attachDiscoverObserver(){
 function startArtistRailMotion(rail){
  if(!rail)return;
  if(artistRailMotionCleanup){artistRailMotionCleanup();artistRailMotionCleanup=null}
- if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
  let frame=0,lastTime=0,direction=1,paused=false,pointerHeld=false,resumeTimer=0,edgePauseUntil=0;
- rail.scrollSnapType='none';rail.style.scrollBehavior='auto';
+ rail.style.display='flex';
+ rail.style.width='100%';
+ rail.style.minWidth='0';
+ rail.style.maxWidth='100%';
+ rail.style.overflowX='auto';
+ rail.style.scrollSnapType='none';
+ rail.style.scrollBehavior='auto';
  const pause=()=>{paused=true;lastTime=0;window.clearTimeout(resumeTimer)};
  const resume=()=>{paused=false;lastTime=0;window.clearTimeout(resumeTimer)};
- const pauseBriefly=()=>{pause();resumeTimer=window.setTimeout(resume,1500)};
- const onEnter=()=>pause();
- const onLeave=()=>{if(!pointerHeld)resume()};
+ const pauseBriefly=()=>{pause();resumeTimer=window.setTimeout(resume,850)};
  const onDown=()=>{pointerHeld=true;pause()};
  const onUp=()=>{pointerHeld=false;pauseBriefly()};
  const onWheel=()=>pauseBriefly();
  const onFocus=()=>pause();
  const onBlur=e=>{if(!rail.contains(e.relatedTarget))resume()};
  const onVisibility=()=>document.hidden?pause():resume();
+ const onResize=()=>{lastTime=0};
  const tick=now=>{
   const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
-  if(!paused&&max>2){
+  if(max>8&&!paused&&!pointerHeld){
    if(!lastTime)lastTime=now;
-   const elapsed=Math.min(48,now-lastTime);lastTime=now;
-   if(now>=edgePauseUntil)rail.scrollLeft+=direction*58*elapsed/1000;
-   if(rail.scrollLeft>=max-0.5){rail.scrollLeft=max;direction=-1;edgePauseUntil=now+420}
-   else if(rail.scrollLeft<=0.5){rail.scrollLeft=0;direction=1;edgePauseUntil=now+420}
+   const elapsed=Math.min(50,now-lastTime);
+   lastTime=now;
+   if(now>=edgePauseUntil){
+    const next=rail.scrollLeft+direction*38*elapsed/1000;
+    if(next>=max-1){rail.scrollLeft=max;direction=-1;edgePauseUntil=now+500}
+    else if(next<=1){rail.scrollLeft=0;direction=1;edgePauseUntil=now+500}
+    else rail.scrollLeft=next;
+   }
   }else lastTime=0;
   frame=window.requestAnimationFrame(tick);
  };
- rail.addEventListener("pointerenter",onEnter);
- rail.addEventListener("pointerleave",onLeave);
- rail.addEventListener("pointerdown",onDown);
- rail.addEventListener("pointerup",onUp);
- rail.addEventListener("pointercancel",onUp);
- rail.addEventListener("wheel",onWheel,{passive:true});
- rail.addEventListener("focusin",onFocus);
- rail.addEventListener("focusout",onBlur);
- rail.addEventListener("touchend",onUp,{passive:true});
- document.addEventListener("visibilitychange",onVisibility);
- frame=window.requestAnimationFrame(tick);
+ rail.addEventListener('pointerdown',onDown);
+ window.addEventListener('pointerup',onUp);
+ window.addEventListener('pointercancel',onUp);
+ rail.addEventListener('wheel',onWheel,{passive:true});
+ rail.addEventListener('focusin',onFocus);
+ rail.addEventListener('focusout',onBlur);
+ window.addEventListener('resize',onResize,{passive:true});
+ document.addEventListener('visibilitychange',onVisibility);
+ frame=window.requestAnimationFrame(()=>{frame=window.requestAnimationFrame(tick)});
  artistRailMotionCleanup=()=>{
   window.cancelAnimationFrame(frame);window.clearTimeout(resumeTimer);
-  rail.removeEventListener("pointerenter",onEnter);
-  rail.removeEventListener("pointerleave",onLeave);
-  rail.removeEventListener("pointerdown",onDown);
-  rail.removeEventListener("pointerup",onUp);
-  rail.removeEventListener("pointercancel",onUp);
-  rail.removeEventListener("wheel",onWheel);
-  rail.removeEventListener("focusin",onFocus);
-  rail.removeEventListener("focusout",onBlur);
-  rail.removeEventListener("touchend",onUp);
-  document.removeEventListener("visibilitychange",onVisibility);
+  rail.removeEventListener('pointerdown',onDown);
+  window.removeEventListener('pointerup',onUp);
+  window.removeEventListener('pointercancel',onUp);
+  rail.removeEventListener('wheel',onWheel);
+  rail.removeEventListener('focusin',onFocus);
+  rail.removeEventListener('focusout',onBlur);
+  window.removeEventListener('resize',onResize);
+  document.removeEventListener('visibilitychange',onVisibility);
  };
 }
+
 function render(){
  stopHomeHeroArtworkRotation();
  disconnectDiscoverObserver();
@@ -1229,12 +1246,14 @@ function render(){
       const mini=entry.art
        ? `<img src="${esc(entry.art)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
        : `<span aria-hidden="true">${esc(String(entry.artist||"♪").trim().slice(0,1).toUpperCase())}</span>`;
-      return `<button type="button" class="discover-artist-card" data-discover-query="${esc(entry.artist)}" aria-label="View ${esc(entry.artist)} tracks">
+      return `<div class="discover-artist-card-wrap">
+       <button type="button" class="discover-artist-card" data-discover-query="${esc(entry.artist)}" aria-label="View ${esc(entry.artist)} tracks">
        <span class="artist-card-media">${portrait}<span class="artist-card-shade"></span></span>
        <span class="artist-card-head"><strong>${esc(entry.artist)}</strong><span class="artist-card-status"><i aria-hidden="true"></i> Top artist · ${String(idx+1).padStart(2,"0")}</span></span>
        <span class="artist-card-foot"><span class="artist-card-mini">${mini}</span><span class="artist-card-meta"><b>${plays}</b><small>${sourceLabel}</small></span></span>
+       </button>
        ${idx===0?'<img class="artist-one-chrome-sticker" src="./images/top-one-chrome.webp" alt="" aria-hidden="true" decoding="async">':""}
-      </button>`;
+      </div>`;
      }).join("");
      startArtistRailMotion(artEl);
     }else{
