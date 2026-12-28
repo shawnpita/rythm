@@ -5245,3 +5245,16 @@ html[data-theme="light"] .np-ambient-bg { opacity:.12; }
     transform: translateY(30px) !important;
   }
 }
+
+
+/* Rythm v58 — fine desktop CD placement and a modest size increase. */
+@media (min-width: 960px) {
+  .np-media-swipe .np-disc-stage {
+    transform: translate3d(16px, 44px, 0) !important;
+  }
+
+  .np-media-swipe .np-now-playing-cd {
+    width: clamp(236px, 24vw, 350px) !important;
+    max-width: 96% !important;
+  }
+}
