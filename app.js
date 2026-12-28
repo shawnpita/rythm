@@ -44,6 +44,7 @@ let lastTrendingTracks=[];
 let showAllTrending=false;
 let activeDiscoverHandlers=null;
 let discoverObserver=null;
+let artistRailMotionCleanup=null;
 let activeTop10Index=0;
 let isPlaylistQueue=false;
 let swRegistration=null, waitingSw=null;
@@ -67,6 +68,14 @@ const DISCOVER_GENRES=[
  {name:'Indie',query:'Indie',c1:'#6366f1',c2:'#4338ca',tag:'Alternative gems'},
  {name:'Reggae',query:'Reggae',c1:'#22c55e',c2:'#ca8a04',tag:'Sun-soaked grooves'},
  {name:'Classical',query:'Classical',c1:'#64748b',c2:'#1e293b',tag:'Timeless orchestral'}
+];
+const HOME_MOODS=[
+ {name:"Dreamy",genre:"Chill",tag:"Soft, weightless sounds",c1:"#a9b8ff",c2:"#d88fc9"},
+ {name:"Late night",genre:"R&B/Soul",tag:"Slow-burn soul and velvet",c1:"#e08aaf",c2:"#62407d"},
+ {name:"High energy",genre:"Electronic",tag:"Pulse, movement and bass",c1:"#62c9d8",c2:"#3359c9"},
+ {name:"Feel good",genre:"Pop",tag:"Bright hooks and big moods",c1:"#ffb15d",c2:"#e94c72"},
+ {name:"Focus",genre:"Lo-Fi",tag:"Beats for your own space",c1:"#9c8de8",c2:"#45478e"},
+ {name:"Guitars",genre:"Rock",tag:"Strings, riffs and anthems",c1:"#e97865",c2:"#793d4f"}
 ];
 function applyAppearanceTokens(effective=resolveEffectiveTheme(currentThemeMode,themeMedia?themeMedia.matches:true),persist=false){
  const rootStyle=document.documentElement.style;
@@ -892,6 +901,7 @@ async function fill(sel,fn,renderer=rows){
 }
 function disconnectDiscoverObserver(){
  if(discoverObserver){try{discoverObserver.disconnect()}catch{}discoverObserver=null}
+ if(artistRailMotionCleanup){try{artistRailMotionCleanup()}catch{}artistRailMotionCleanup=null}
 }
 function attachDiscoverObserver(){
  disconnectDiscoverObserver();
@@ -912,6 +922,58 @@ function attachDiscoverObserver(){
  },{rootMargin:'0px 0px -6% 0px',threshold:0.06});
  targets.forEach(el=>discoverObserver.observe(el));
 }
+function startArtistRailMotion(rail){
+ if(!rail)return;
+ if(artistRailMotionCleanup){artistRailMotionCleanup();artistRailMotionCleanup=null}
+ if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
+ let frame=0,lastTime=0,direction=1,paused=false,pointerHeld=false,resumeTimer=0;
+ const pause=()=>{paused=true;lastTime=0;window.clearTimeout(resumeTimer)};
+ const resume=()=>{paused=false;lastTime=0;window.clearTimeout(resumeTimer)};
+ const pauseBriefly=()=>{pause();resumeTimer=window.setTimeout(resume,1500)};
+ const onEnter=()=>pause();
+ const onLeave=()=>{if(!pointerHeld)resume()};
+ const onDown=()=>{pointerHeld=true;pause()};
+ const onUp=()=>{pointerHeld=false;pauseBriefly()};
+ const onWheel=()=>pauseBriefly();
+ const onFocus=()=>pause();
+ const onBlur=e=>{if(!rail.contains(e.relatedTarget))resume()};
+ const onVisibility=()=>document.hidden?pause():resume();
+ const tick=now=>{
+  const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
+  if(!paused&&max>2){
+   if(!lastTime)lastTime=now;
+   const elapsed=Math.min(48,now-lastTime);lastTime=now;
+   rail.scrollLeft+=direction*25*elapsed/1000;
+   if(rail.scrollLeft>=max-0.5){rail.scrollLeft=max;direction=-1}
+   else if(rail.scrollLeft<=0.5){rail.scrollLeft=0;direction=1}
+  }else lastTime=0;
+  frame=window.requestAnimationFrame(tick);
+ };
+ rail.addEventListener("pointerenter",onEnter);
+ rail.addEventListener("pointerleave",onLeave);
+ rail.addEventListener("pointerdown",onDown);
+ rail.addEventListener("pointerup",onUp);
+ rail.addEventListener("pointercancel",onUp);
+ rail.addEventListener("wheel",onWheel,{passive:true});
+ rail.addEventListener("focusin",onFocus);
+ rail.addEventListener("focusout",onBlur);
+ rail.addEventListener("touchend",onUp,{passive:true});
+ document.addEventListener("visibilitychange",onVisibility);
+ frame=window.requestAnimationFrame(tick);
+ artistRailMotionCleanup=()=>{
+  window.cancelAnimationFrame(frame);window.clearTimeout(resumeTimer);
+  rail.removeEventListener("pointerenter",onEnter);
+  rail.removeEventListener("pointerleave",onLeave);
+  rail.removeEventListener("pointerdown",onDown);
+  rail.removeEventListener("pointerup",onUp);
+  rail.removeEventListener("pointercancel",onUp);
+  rail.removeEventListener("wheel",onWheel);
+  rail.removeEventListener("focusin",onFocus);
+  rail.removeEventListener("focusout",onBlur);
+  rail.removeEventListener("touchend",onUp);
+  document.removeEventListener("visibilitychange",onVisibility);
+ };
+}
 function render(){
  disconnectDiscoverObserver();
  renderId++;lists=[];const [rawPage,arg]=(location.hash.slice(1)||'home').split('/');
@@ -926,7 +988,7 @@ function render(){
  renderSidebarPlaylists();
  renderTopArtists(lastTrendingTracks);
  if(page==='shared'){view.innerHTML='<section class="share-import"><p class="eyebrow">SHARED WITH RYTHM</p><h1 class="page-title">Your audio is ready to import</h1><p class="note">Shared audio files are saved locally on this device and are never uploaded.</p><div class="bar"><button data-share-import class="primary-btn">Import shared audio</button><a href="#library"><button type="button">Open library</button></a></div><p id="shareStatus" class="note">If WhatsApp shared only a link or text, the original audio may not be included.</p></section>';tx('incomingShares','readonly',s=>s.getAll()).then(a=>{const el=$('#shareStatus');if(el&&a.length)el.textContent=a.map(x=>x.title||x.text||x.url||'Shared audio').join(' · ')}) }else if(page==='search'){
-  const discoverGenresHtml=DISCOVER_GENRES.map(g=>`<button type="button" class="discover-genre-card" data-discover-query="${esc(g.query)}" style="--g1:${g.c1};--g2:${g.c2}"><strong>${esc(g.name)}</strong><span>${esc(g.tag)}</span><span class="genre-disc-art" aria-hidden="true">♪</span></button>`).join('');
+  const discoverGenresHtml=DISCOVER_GENRES.map((g,idx)=>`<button type="button" class="discover-genre-card" data-discover-query="${esc(g.query)}" aria-label="Browse ${esc(g.name)} music" style="--g1:${g.c1};--g2:${g.c2};--genre-index:${idx}"><span class="genre-card-banner"><span class="genre-banner-brand">RYTHM / GENRE</span><span class="genre-banner-index">${String(idx+1).padStart(2,"0")}</span></span><span class="genre-card-panel"><span class="genre-card-label">CURATED SOUND</span><strong>${esc(g.name)}</strong><span class="genre-card-description">${esc(g.tag)}</span><span class="genre-card-footer"><span><b>${String(idx+1).padStart(2,"0")}</b><small>GENRE</small></span><span class="genre-card-open">Explore <i aria-hidden="true">↗</i></span></span></span></button>`).join("");
   view.innerHTML=`<section class="discover-header">
     <div class="discover-hero-copy">
      <span class="section-kicker">Explore Rythm</span>
@@ -940,19 +1002,19 @@ function render(){
    </section>
    <div id="res" class="discover-search-results" hidden></div>
    <div id="discoverShowcase" class="discover-showcase">
-    <section class="discover-top10-section discover-reveal">
-     <div class="shelf-heading">
-      <div><span class="section-kicker">Device-calibrated chart</span><h2>Top 10 Songs of the Month</h2></div>
-      <span class="chart-live-hint">Tap or hover</span>
-     </div>
-     <div id="discoverTop10" class="discover-top10-list is-stacked"><p class="note">Loading monthly chart…</p></div>
-    </section>
     <section class="discover-artists-section discover-reveal">
      <div class="shelf-heading">
       <div><span class="section-kicker">Trending &amp; your rotation</span><h2>Top Artists</h2></div>
       <button type="button" class="text-link-btn" data-nav="radio">Live Radio →</button>
      </div>
      <div id="discoverArtists" class="discover-artists-rail"><p class="note">Loading artists…</p></div>
+    </section>
+    <section class="discover-top10-section discover-reveal">
+     <div class="shelf-heading">
+      <div><span class="section-kicker">Device-calibrated chart</span><h2>Top 10 Songs of the Month</h2></div>
+      <span class="chart-live-hint">Tap or hover</span>
+     </div>
+     <div id="discoverTop10" class="discover-top10-list is-stacked"><p class="note">Loading monthly chart…</p></div>
     </section>
     <section class="discover-genres-section discover-reveal">
      <div class="shelf-heading">
@@ -1037,14 +1099,24 @@ function render(){
     const artists=computePersonalizedTopArtists(pool,lib.stats||{},8);
     if(artists.length){
      artEl.innerHTML=artists.map((entry,idx)=>{
-      const avatar=entry.art
-       ? `<span class="discover-artist-avatar"><span class="artist-thumb-fallback" aria-hidden="true">♪</span><img src="${esc(entry.art)}" alt="" width="82" height="82" decoding="async" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`
-       : `<span class="discover-artist-avatar"><span class="artist-thumb-fallback" aria-hidden="true">♪</span></span>`;
-      const sub=entry.plays>0?`#${idx+1} · ${entry.plays} ${entry.plays===1?'play':'plays'}`:`#${idx+1} · ${entry.hasLocal?'Library Artist':'Artist'}`;
-      return `<button type="button" class="discover-artist-card" data-discover-query="${esc(entry.artist)}">${avatar}<strong>${esc(entry.artist)}</strong><span>${sub}</span></button>`;
-     }).join('');
+      const plays=entry.plays>0?`${entry.plays} ${entry.plays===1?"play":"plays"}`:`${entry.count} ${entry.count===1?"track":"tracks"}`;
+      const sourceLabel=entry.hasLocal?"In your library":"Rythm rotation";
+      const portrait=entry.art
+       ? `<img class="artist-card-portrait" src="${esc(entry.art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
+       : `<span class="artist-card-portrait artist-card-portrait-empty" aria-hidden="true">♪</span>`;
+      const mini=entry.art
+       ? `<img src="${esc(entry.art)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+       : `<span aria-hidden="true">${esc(String(entry.artist||"♪").trim().slice(0,1).toUpperCase())}</span>`;
+      return `<button type="button" class="discover-artist-card" data-discover-query="${esc(entry.artist)}" aria-label="Explore ${esc(entry.artist)}">
+       <span class="artist-card-media">${portrait}<span class="artist-card-shade"></span></span>
+       <span class="artist-card-head"><strong>${esc(entry.artist)}</strong><span class="artist-card-status"><i aria-hidden="true"></i> Top artist · ${String(idx+1).padStart(2,"0")}</span></span>
+       <span class="artist-card-foot"><span class="artist-card-mini">${mini}</span><span class="artist-card-meta"><b>${plays}</b><small>${sourceLabel}</small></span><span class="artist-card-cta">Explore <i aria-hidden="true">↗</i></span></span>
+      </button>`;
+     }).join("");
+     startArtistRailMotion(artEl);
     }else{
-     artEl.innerHTML='<p class="note">Play or discover tracks to highlight top artists.</p>';
+     if(artistRailMotionCleanup){artistRailMotionCleanup();artistRailMotionCleanup=null}
+     artEl.innerHTML="<p class=\"note\">Play or discover tracks to highlight top artists.</p>";
     }
    }
    paint();
@@ -1306,7 +1378,9 @@ function render(){
   syncPlaylistAtmosphere(p,view.querySelector('[data-playlist-page]'));
  }
  else{
-  view.innerHTML=`<section class="oji-hero-wrap">
+  const moodFoldersHtml=HOME_MOODS.map(m=>`<button type="button" class="mood-folder-card" data-mood="${esc(m.genre)}" style="--mood-a:${m.c1};--mood-b:${m.c2}"><span class="mood-folder-back" aria-hidden="true"><span class="mood-folder-sheet"></span></span><span class="mood-folder-face"><span class="mood-folder-kicker">${esc(m.genre)}</span><strong>${esc(m.name)}</strong><span class="mood-folder-description">${esc(m.tag)}</span><span class="mood-folder-footer"><span>Explore mood</span><b aria-hidden="true">↗</b></span></span></button>`).join("");
+  view.innerHTML=`<section class="mood-row mood-folder-section"><div class="shelf-heading"><div><span class="section-kicker">Explore</span><h2>Pick a mood</h2></div></div><div class="mood-grid mood-folder-grid">${moodFoldersHtml}</div></section>
+<section class="oji-hero-wrap">
     <div class="shelf-heading"><div><span class="section-kicker">Top</span><h2>Trending</h2></div><a href="#search">See all</a></div>
     <div class="oji-hero-card">
      <img id="heroArtImg" class="oji-hero-art" src="" alt="" hidden referrerpolicy="no-referrer">
@@ -1321,7 +1395,6 @@ function render(){
     </div>
    </section>
    <section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Global</span><h2>Top Trending</h2></div><a href="#search">See all</a></div><div id="audiusResults"></div></section>
-   <section class="mood-row"><div class="shelf-heading"><div><span class="section-kicker">Explore</span><h2>Pick a mood</h2></div></div><div class="mood-grid">${[['Dreamy','Chill'],['Late night','R&B/Soul'],['High energy','Electronic'],['Feel good','Pop'],['Focus','Lo-Fi'],['Guitars','Rock']].map(([n,g])=>`<button data-mood="${g}">${n}<span>${g}</span></button>`).join('')}</div></section>
    ${lib.recent.length?'<section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">History</span><h2>Pick up where you left off</h2></div><a href="#library/recent">See all</a></div>'+rows(lib.recent.slice(0,6))+'</section>':''}
    ${sharedMusicApi?'<section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Catalogue</span><h2>Popular on Jamendo</h2></div><a href="#providers">Provider status</a></div><div id="jamendoResults"></div></section>':''}
    <section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Open archive</span><h2>Archive picks</h2></div><a href="#search">Search all</a></div><div id="archiveResults"></div></section>`;
