@@ -45,6 +45,7 @@ let showAllTrending=false;
 let activeDiscoverHandlers=null;
 let discoverObserver=null;
 let artistRailMotionCleanup=null;
+let homeHeroArtworkTimer=null;
 let activeTop10Index=0;
 let isPlaylistQueue=false;
 let swRegistration=null, waitingSw=null;
@@ -879,6 +880,41 @@ function renderAlbumStack(tracks){
  const l=lists.push({list:artTracks,pl:null})-1;
  return `<section class="album-stack-section"><div class="shelf-heading"><div><span class="section-kicker">Your crate</span><h2>Quick spin</h2></div></div><div class="album-stack">${artTracks.map((t,i)=>`<button type="button" class="album-sleeve" data-l="${l}" data-i="${i}" data-a="play" aria-label="Play ${esc(t.title)} by ${esc(t.artist)}"><img src="${esc(t.art)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="album-sleeve-caption"><strong>${esc(t.title)}</strong><span>${esc(t.artist)}</span></span></button>`).join('')}</div></section>`;
 }
+function stopHomeHeroArtworkRotation(){
+ if(homeHeroArtworkTimer){window.clearInterval(homeHeroArtworkTimer);homeHeroArtworkTimer=null}
+}
+function startHomeHeroArtworkRotation(tracks=[]){
+ stopHomeHeroArtworkRotation();
+ const front=$('#heroArtImg'),back=$('#heroArtNext');
+ if(!front||!back)return;
+ const seen=new Set();
+ const covers=(tracks||[]).filter(t=>{
+  const art=String(t?.art||'').trim();
+  if(!art||seen.has(art))return false;
+  seen.add(art);return true;
+ }).slice(0,12).map(t=>String(t.art).trim());
+ if(!covers.length){front.hidden=true;back.hidden=true;return}
+ let active=front,inactive=back,index=0,changeToken=0;
+ front.classList.remove('is-active');back.classList.remove('is-active');
+ front.hidden=false;back.hidden=true;
+ front.onload=()=>{front.classList.add('is-active');front.onload=null};
+ front.onerror=()=>{front.hidden=true;front.onerror=null};
+ front.src=covers[0];
+ if(covers.length<2)return;
+ index=1;
+ homeHeroArtworkTimer=window.setInterval(()=>{
+  if(!active.isConnected||!inactive.isConnected){stopHomeHeroArtworkRotation();return}
+  const target=covers[index];index=(index+1)%covers.length;
+  const token=++changeToken;
+  inactive.onload=()=>{
+   if(token!==changeToken||!inactive.isConnected)return;
+   inactive.hidden=false;inactive.classList.add('is-active');active.classList.remove('is-active');
+   const old=active;active=inactive;inactive=old;inactive.onload=null;inactive.hidden=true;
+  };
+  inactive.onerror=()=>{if(token===changeToken){inactive.onload=null;inactive.onerror=null}};
+  inactive.classList.remove('is-active');inactive.hidden=false;inactive.src=target;
+ },4000);
+}
 async function fill(sel,fn,renderer=rows){
  const id=renderId,el=$(sel);if(!el)return;
  el.innerHTML='<p class="note">Loading…</p>';
@@ -889,9 +925,9 @@ async function fill(sel,fn,renderer=rows){
    if(sel==='#audiusResults'&&Array.isArray(data)&&data.length){
     lastTrendingTracks=data;
     renderTopArtists(data);
-    const heroTitle=$('#heroTrackTitle'),heroArt=$('#heroArtImg');
+    const heroTitle=$('#heroTrackTitle');
     if(heroTitle&&data[0]?.title)heroTitle.textContent='Top Song Of The Week';
-    if(heroArt&&data[0]?.art){heroArt.src=data[0].art;heroArt.hidden=false}
+    if(sel==='#audiusResults')startHomeHeroArtworkRotation(data);
    }
    paint();
   }
@@ -975,6 +1011,7 @@ function startArtistRailMotion(rail){
  };
 }
 function render(){
+ stopHomeHeroArtworkRotation();
  disconnectDiscoverObserver();
  renderId++;lists=[];const [rawPage,arg]=(location.hash.slice(1)||'home').split('/');
  const page=rawPage==='providers'?'settings':rawPage;
@@ -1111,6 +1148,7 @@ function render(){
        <span class="artist-card-media">${portrait}<span class="artist-card-shade"></span></span>
        <span class="artist-card-head"><strong>${esc(entry.artist)}</strong><span class="artist-card-status"><i aria-hidden="true"></i> Top artist · ${String(idx+1).padStart(2,"0")}</span></span>
        <span class="artist-card-foot"><span class="artist-card-mini">${mini}</span><span class="artist-card-meta"><b>${plays}</b><small>${sourceLabel}</small></span></span>
+       ${idx===0?'<img class="artist-one-chrome-sticker" src="./images/top-one-chrome.webp" alt="" aria-hidden="true" decoding="async">':""}
       </button>`;
      }).join("");
      startArtistRailMotion(artEl);
@@ -1383,7 +1421,7 @@ function render(){
   view.innerHTML=`<section class="oji-hero-wrap">
     <div class="shelf-heading"><div><span class="section-kicker">Top</span><h2>Trending</h2></div><a href="#search">See all</a></div>
     <div class="oji-hero-card">
-     <img id="heroArtImg" class="oji-hero-art" src="" alt="" hidden referrerpolicy="no-referrer">
+     <div class="oji-hero-art-stage" aria-hidden="true"><img id="heroArtImg" class="oji-hero-art" src="" alt="" hidden decoding="async" referrerpolicy="no-referrer"><img id="heroArtNext" class="oji-hero-art" src="" alt="" hidden decoding="async" referrerpolicy="no-referrer"></div>
      <div class="oji-hero-content">
       <span class="oji-hero-kicker">Playlist</span>
       <h1 id="heroTrackTitle">Top Song Of The Week</h1>
@@ -1400,6 +1438,7 @@ function render(){
    ${sharedMusicApi?'<section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Catalogue</span><h2>Popular on Jamendo</h2></div><a href="#providers">Provider status</a></div><div id="jamendoResults"></div></section>':''}
    <section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Open archive</span><h2>Archive picks</h2></div><a href="#search">Search all</a></div><div id="archiveResults"></div></section>`;
   view.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{location.hash='search';setTimeout(()=>{const input=view.querySelector('input[name=q]');if(input){input.value=b.dataset.mood;view.querySelector('form')?.requestSubmit()}},0)});
+  startHomeHeroArtworkRotation(lastTrendingTracks);
   fill('#audiusResults',()=>audius.trending(),trendingTableRows);
   if(sharedMusicApi)fill('#jamendoResults',()=>jamendo.popular());
   fill('#archiveResults',()=>archiveMusic.popular());
