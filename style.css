@@ -5219,3 +5219,29 @@ html[data-theme="light"] .np-ambient-bg { opacity:.12; }
     padding-bottom: calc(6px + env(safe-area-inset-bottom)) !important;
   }
 }
+
+
+/* Rythm v57 — lower the desktop CD and remove its desktop-only shadow/shade so the artwork can blend through to lyrics. */
+@media (min-width: 960px) {
+  .np-media-swipe > .np-cd-artwork-stage {
+    background: transparent !important;
+    box-shadow: none !important;
+    filter: none !important;
+  }
+
+  .np-media-swipe > .np-cd-artwork-stage::before,
+  .np-media-swipe > .np-cd-artwork-stage::after {
+    content: none !important;
+    display: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .np-media-swipe .np-now-playing-cd {
+    box-shadow: none !important;
+  }
+
+  .np-media-swipe .np-disc-stage {
+    transform: translateY(30px) !important;
+  }
+}
