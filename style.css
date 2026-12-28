@@ -5829,3 +5829,74 @@ html[data-theme="light"] .music-result-more[open] > summary {
   filter:none!important;
  }
 }
+
+
+/* v67: a smooth, bounded scale control for the floating app window. */
+@media(min-width:761px) {
+ .app-shell {
+  transform:scale(var(--rythm-app-window-scale,1));
+  transform-origin:center center;
+  transition:
+   transform 360ms cubic-bezier(.2,.78,.2,1),
+   background 420ms cubic-bezier(.16,1,.3,1),
+   border-color 420ms ease,
+   box-shadow 420ms ease;
+ }
+ .app-window-size-control {
+  display:grid;
+  grid-template-columns:32px minmax(118px,176px) 32px 44px;
+  align-items:center;
+  justify-content:end;
+  gap:8px;
+  min-width:min(310px,48vw);
+ }
+ .app-window-size-control .setting-slider {
+  width:100%;
+  min-width:0;
+  margin:0;
+ }
+ .app-window-size-step {
+  display:grid;
+  place-items:center;
+  width:32px;
+  height:32px;
+  padding:0!important;
+  border:1px solid var(--glass-border)!important;
+  border-radius:10px!important;
+  background:var(--glass-bg-elevated)!important;
+  color:var(--text)!important;
+  font-size:19px!important;
+  line-height:1;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
+  transition:background 160ms ease,border-color 160ms ease,transform 160ms ease;
+ }
+ .app-window-size-step:hover {
+  background:var(--glass-bg-hover)!important;
+  border-color:var(--glass-border-strong)!important;
+  transform:translateY(-1px);
+ }
+ .app-window-size-step:active { transform:scale(.94); }
+ .app-window-size-control .setting-slider-val {
+  min-width:42px;
+  text-align:right;
+ }
+}
+@media(max-width:760px) {
+ .app-shell { transform:none!important; }
+ .app-window-size-row { display:none!important; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .app-shell { transition:none!important; }
+ .app-window-size-step { transition:none!important; }
+}
+
+/* Queue CD art stays visible while loading, with the source image fitted into its disc ring. */
+@media(min-width:960px) {
+ .np-queue-cd-cover .np-queue-cd-disc-art {
+  display:block;
+  opacity:1;
+  visibility:visible;
+  object-position:center;
+  backface-visibility:hidden;
+ }
+}

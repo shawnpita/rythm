@@ -1,4 +1,4 @@
-const CACHE='rythm-v66-fallback-art-moving-artists-polish';
+const CACHE='rythm-v67-window-size-queue-art-artist-refine';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',

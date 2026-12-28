@@ -847,3 +847,51 @@ html[data-theme="dark"] .discover-artists-section::after {
 
 /* Search button: a small rightward nudge, without pushing it to the far edge. */
 .discover-search-bar button { margin-left:0!important;transform:translateX(5px); }
+
+
+/* v67: modestly compact artist cards; #1 chrome sits lower on the outside edge. */
+.discover-artists-section .discover-artists-rail {
+ gap:19px;
+ padding-right:48px;
+}
+.discover-artist-card-wrap {
+ flex-basis:clamp(174px,19vw,208px);
+ width:clamp(174px,19vw,208px);
+ height:252px;
+ min-height:230px;
+ max-height:280px;
+}
+.discover-artist-card-wrap > .discover-artist-card {
+ width:100%;
+ height:100%;
+}
+.discover-artist-card-wrap:first-child > .discover-artist-card .artist-card-foot { right:34px; }
+.artist-one-chrome-sticker {
+ top:auto!important;
+ right:-17px!important;
+ bottom:5px!important;
+ width:66px!important;
+ height:136px!important;
+ transform:rotate(9deg)!important;
+ transform-origin:bottom center;
+}
+@media(max-width:760px) {
+ .discover-artists-section .discover-artists-rail { gap:14px;padding-right:42px; }
+ .discover-artist-card-wrap {
+  flex-basis:152px;
+  width:152px;
+  height:204px;
+  min-height:0;
+  max-height:none;
+ }
+ .discover-artist-card-wrap:first-child > .discover-artist-card .artist-card-foot { right:30px; }
+ .artist-one-chrome-sticker {
+  right:-14px!important;
+  bottom:4px!important;
+  width:58px!important;
+  height:118px!important;
+ }
+}
+
+/* Give the search action a clearer but still measured rightward offset. */
+.discover-search-bar button { transform:translateX(12px); }
