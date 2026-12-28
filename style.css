@@ -5140,3 +5140,20 @@ html[data-theme="light"] .np-ambient-bg { opacity:.12; }
     background: var(--mobile-bar-bg);
   }
 }
+
+
+/* Rythm v55 — restore the desktop CD to the centered middle position between art and lyrics. */
+@media (min-width: 960px) {
+  .np-media-swipe > .np-cd-artwork-stage {
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .np-media-swipe .np-disc-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center !important;
+    justify-content: center !important;
+    transform: none !important;
+  }
+}
