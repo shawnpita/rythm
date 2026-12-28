@@ -5258,3 +5258,19 @@ html[data-theme="light"] .np-ambient-bg { opacity:.12; }
     max-width: 96% !important;
   }
 }
+
+
+/* Rythm v59 — desktop CD position and five-item mobile navigation order. */
+@media (min-width: 960px) {
+  .np-media-swipe .np-disc-stage {
+    transform: translate3d(30px, 64px, 0) !important;
+  }
+}
+
+@media (max-width: 760px) {
+  #sidebar .nav-group > a[data-route="home"] { order: 1; }
+  #sidebar .nav-group > a[data-route="search"] { order: 2; }
+  #sidebar .nav-group > a[data-route="library"] { order: 3; }
+  #sidebar .nav-group > a[data-route="radio"] { order: 4; }
+  #sidebar .nav-group > a[data-route="settings"] { order: 5; }
+}
