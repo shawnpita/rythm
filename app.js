@@ -101,6 +101,18 @@ function renderCdCover(playlist,extraClass=''){
  const safeArt=art?esc(art):'';
  return `<div class="cd-cover ${esc(extraClass)}" role="img" aria-label="${esc(playlist?.name||'Playlist')} cover"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy">${art?`<img class="cd-disc-art" src="${safeArt}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="cd-sheen" aria-hidden="true"></span></div>`;
 }
+function syncPlaylistAtmosphere(playlist,pageEl){
+ if(!playlist||!pageEl)return;
+ const art=getPlaylistCoverArt(playlist);
+ const safeArt=art?safeCssUrl(art):'';
+ if(safeArt)pageEl.style.setProperty('--pl-cover-image',`url("${safeArt}")`);
+ const playlistId=String(playlist.id||'');
+ extractDominantColorFromImage(art).then(color=>{
+  if(!pageEl.isConnected||pageEl.dataset.playlistId!==playlistId)return;
+  pageEl.style.setProperty('--pl-accent-rgb',`${color.r}, ${color.g}, ${color.b}`);
+  pageEl.style.setProperty('--pl-accent-color',color.hex||'#f97316');
+ }).catch(()=>{});
+}
 function renderLikedSongsCdCover(){
  return '<div class="cd-cover liked-songs-cover" role="img" aria-label="Fixed red compact disc cover for Liked Songs"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="liked-red-disc" aria-hidden="true"></span><img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" loading="lazy"><span class="cd-sheen" aria-hidden="true"></span></div>';
 }
@@ -1269,7 +1281,15 @@ function render(){
  }
  else if(page==='pl'){
   const p=lib.playlists.find(p=>p.id===arg);if(!p)return location.hash='library';
-  view.innerHTML=`<section class="pl-hero">${renderCdCover(p)}<div class="pl-hero-info"><span class="section-kicker">Playlist</span><h1>${esc(p.name)}</h1><p class="note">${p.tracks.length} ${p.tracks.length===1?'track':'tracks'} · ${clock(p.tracks.reduce((n,t)=>n+(t.duration||0),0))}</p><div class="bar"><button data-a="all" class="primary-btn">▶ Play all</button><button data-a="mix">Shuffle</button><button data-a="flow-pl">Rythm Flow</button><button data-a="edit-pl">Edit playlist</button><button data-a="delete">Delete</button></div></div></section>${rows(p.tracks,p)}`;
+  view.innerHTML=`<section class="pl-page" data-playlist-page data-playlist-id="${esc(p.id)}">
+   <section class="pl-hero">
+    <div class="pl-hero-banner" aria-hidden="true"></div>
+    ${renderCdCover(p)}
+    <div class="pl-hero-info"><span class="section-kicker">Playlist</span><h1>${esc(p.name)}</h1><p class="note">${p.tracks.length} ${p.tracks.length===1?'track':'tracks'} · ${clock(p.tracks.reduce((n,t)=>n+(t.duration||0),0))}</p><div class="bar"><button data-a="all" class="primary-btn">▶ Play all</button><button data-a="mix">Shuffle</button><button data-a="flow-pl">Rythm Flow</button><button data-a="edit-pl">Edit playlist</button><button data-a="delete">Delete</button></div></div>
+   </section>
+   <div class="pl-track-section">${rows(p.tracks,p)}</div>
+  </section>`;
+  syncPlaylistAtmosphere(p,view.querySelector('[data-playlist-page]'));
  }
  else{
   view.innerHTML=`<section class="oji-hero-wrap">
