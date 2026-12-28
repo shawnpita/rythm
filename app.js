@@ -40,6 +40,19 @@ let mixBlendEnabled=(()=>{try{return localStorage.getItem(MIX_BLEND_STORAGE_KEY)
 let mixBlendSeconds=normalizeCrossfadeSeconds((()=>{try{return localStorage.getItem(MIX_DURATION_STORAGE_KEY)||6}catch{return 6}})());
 let updateMode=normalizeUpdateMode((()=>{try{return localStorage.getItem(UPDATE_MODE_STORAGE_KEY)||'auto'}catch{return 'auto'}})());
 let settingsTab='appearance';
+const APP_WINDOW_SCALE_KEY='rythm.appWindowScale.v1';
+const normalizeAppWindowScale=value=>Math.min(102,Math.max(90,Math.round(Number(value)||100)));
+let appWindowScale=normalizeAppWindowScale((()=>{try{return localStorage.getItem(APP_WINDOW_SCALE_KEY)||100}catch{return 100}})());
+function applyAppWindowScale(value,persist=false){
+ appWindowScale=normalizeAppWindowScale(value);
+ document.documentElement.style.setProperty('--rythm-app-window-scale',String(appWindowScale/100));
+ if(persist){try{localStorage.setItem(APP_WINDOW_SCALE_KEY,String(appWindowScale))}catch{}}
+ const slider=$('[data-app-window-scale]');
+ const label=$('#appWindowScaleValue');
+ if(slider)slider.value=String(appWindowScale);
+ if(label)label.textContent=appWindowScale+'%';
+}
+applyAppWindowScale(appWindowScale,false);
 let lastTrendingTracks=[];
 let showAllTrending=false;
 let activeDiscoverHandlers=null;
@@ -812,17 +825,17 @@ function syncNowPlayingQueueCds(){
   node.dataset.npQueueIndex=String(index);
   node.setAttribute('aria-label','Play next: '+(track.title||'Unknown song')+' by '+(track.artist||'Unknown artist'));
   node.title=[track.title,track.artist].filter(Boolean).join(' · ');
-  const art=String(track.art||'./images/discover-no-art.webp').trim(),renderKey=[art,track.title||'',track.artist||''].join('|');
+  const art=String(track.art||track.coverArt||track.image||track.thumbnail||track.albumArt||'./images/discover-no-art.webp').trim(),renderKey=[art,track.title||'',track.artist||''].join('|');
   if(node.dataset.renderKey!==renderKey){
    node.dataset.renderKey=renderKey;
    node.innerHTML='<span class="cd-cover np-queue-cd-cover"><img class="cd-case-base" src="./images/playlist-cd-case.jpeg" alt="" draggable="false">'+
-    '<img class="cd-disc-art np-queue-cd-disc-art" src="'+esc(art)+'" alt="" loading="lazy" referrerpolicy="no-referrer">'+
+    '<img class="cd-disc-art np-queue-cd-disc-art has-art" src="'+esc(art)+'" alt="" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer">'+
     '<img class="cd-case-overlay" src="./images/playlist-cd-case.jpeg" alt="" draggable="false"><span class="cd-sheen" aria-hidden="true"></span></span>'+
     '<span class="np-queue-cd-caption"><b>'+String(index+1).padStart(2,'0')+'</b><span>'+esc(track.title||'Unknown track')+'</span></span>';
    const discArt=node.querySelector('.np-queue-cd-disc-art');
    if(discArt){
     discArt.onload=()=>discArt.classList.add('has-art');
-    discArt.onerror=()=>{if(discArt.dataset.fallbackApplied!=='1'){discArt.dataset.fallbackApplied='1';discArt.src='./images/discover-no-art.webp';return}discArt.remove()};
+    discArt.onerror=()=>{if(discArt.dataset.fallbackApplied!=='1'&&!discArt.src.endsWith('/discover-no-art.webp')){discArt.dataset.fallbackApplied='1';discArt.src='./images/discover-no-art.webp';discArt.classList.add('has-art');return}discArt.classList.add('has-art')};
     if(discArt.complete&&discArt.naturalWidth)discArt.classList.add('has-art');
    }
   }else{
@@ -1401,6 +1414,16 @@ function render(){
       <span class="setting-slider-val" id="bgClarityVal">${currentBgClarity}%</span>
      </div>
     </div>
+    ${window.matchMedia?.('(min-width: 761px)').matches?`
+    <div class="setting-row app-window-size-row">
+     <div><strong>App panel size</strong><small>Resize the Rythm window without changing the layout of its pages. Available from 90% to 102%.</small></div>
+     <div class="app-window-size-control">
+      <button type="button" class="app-window-size-step" data-app-window-size-step="-1" aria-label="Decrease app panel size">−</button>
+      <input type="range" min="90" max="102" step="1" value="${appWindowScale}" class="setting-slider" data-app-window-scale aria-label="App panel size">
+      <button type="button" class="app-window-size-step" data-app-window-size-step="1" aria-label="Increase app panel size">+</button>
+      <span class="setting-slider-val" id="appWindowScaleValue">${appWindowScale}%</span>
+     </div>
+    </div>`:''}
     ${renderBgSwatches('dark',darkWallpaperChoice,darkCustomWallpaper)}
     ${renderBgSwatches('light',lightWallpaperChoice,lightCustomWallpaper)}
    </section>`;
@@ -2048,6 +2071,8 @@ async function importShared(){
 }
 
 view.oninput=e=>{
+ const windowSlider=e.target.closest('[data-app-window-scale]');
+ if(windowSlider){applyAppWindowScale(windowSlider.value,true);return}
  const glassSlider=e.target.closest('[data-glass-intensity]');
  if(glassSlider){
   currentGlassIntensity=normalizeGlassIntensity(glassSlider.value);
@@ -2065,6 +2090,8 @@ view.oninput=e=>{
 
 view.onclick=async e=>{
  const activeTrackMenu=e.target.closest('.music-result-more');
+ const windowSizeStep=e.target.closest('[data-app-window-size-step]');
+ if(windowSizeStep){applyAppWindowScale(appWindowScale+Number(windowSizeStep.dataset.appWindowSizeStep||0),true);return}
  view.querySelectorAll('.music-result-more[open]').forEach(menu=>{if(menu!==activeTrackMenu)menu.open=false});
  if(activeTrackMenu&&e.target.closest('.music-result-more-menu'))activeTrackMenu.open=false;
  const themePick=e.target.closest('[data-theme-pick]');
