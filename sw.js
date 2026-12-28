@@ -1,4 +1,4 @@
-const CACHE='rythm-v56-centered-cd-footer-viewport';
+const CACHE='rythm-v57-clear-desktop-cd';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
