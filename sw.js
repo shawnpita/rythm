@@ -1,4 +1,4 @@
-const CACHE='rythm-v58-desktop-cd-tune';
+const CACHE='rythm-v59-update-nav-cd';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
@@ -11,7 +11,6 @@ const OPTIONAL_SHELL=[
  './images/app-icon.png','./images/dark-bg.jpg','./images/light-bg.jpg','./images/playlist-cd-case.jpeg'
 ];
 self.addEventListener('install',event=>{
- self.skipWaiting();
  event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
   await cache.addAll(CORE_SHELL.map(path=>new Request(new URL(path,ROOT),{cache:'reload'})));
@@ -23,7 +22,7 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await Promise.all(keys.filter(key=>key.startsWith('rythm-')&&key!==CACHE).map(key=>caches.delete(key)));
  await self.clients.claim();
 })()));
-self.addEventListener('message',event=>{if(event.data==='skip')self.skipWaiting()});
+self.addEventListener('message',event=>{if(event.data==='skip')event.waitUntil(self.skipWaiting())});
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
  if(request.method==='POST'){
