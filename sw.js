@@ -1,4 +1,4 @@
-const CACHE='rythm-v59-update-nav-cd';
+const CACHE='rythm-v60-iphone-playlist-atmosphere';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
