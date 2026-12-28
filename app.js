@@ -1712,9 +1712,49 @@ async function refreshStorageStatus(){
  }catch{}
 }
 function applyPendingUpdate(){
- if(!waitingSw)return toast('No update is waiting right now.');
- toast('Installing Rythm update…');
- try{waitingSw.postMessage('skip')}catch{}
+ const worker=swRegistration?.waiting||waitingSw;
+ if(!worker){
+  if(swRegistration?.installing){toast('A Rythm update is still downloading. The Update now button will appear when it is ready.');return}
+  toast('No update is ready yet. Tap Check updates first.');
+  return;
+ }
+ waitingSw=worker;
+ try{
+  worker.postMessage('skip');
+  toast('Installing Rythm update…');
+ }catch{
+  toast('Could not start the Rythm update. Please check again.');
+ }
+}
+async function checkForAppUpdates(){
+ if(!('serviceWorker'in navigator)){toast('This browser does not support app updates.');return}
+ toast('Checking for updates…');
+ try{
+  if(!swRegistration){
+   const scope=new URL('./',import.meta.url).pathname;
+   swRegistration=await navigator.serviceWorker.getRegistration(scope);
+   if(!swRegistration){
+    swRegistration=await navigator.serviceWorker.register(new URL('./sw.js',import.meta.url),{scope,updateViaCache:'none'});
+   }
+  }
+  const registration=swRegistration;
+  await registration.update();
+  if(registration.waiting){
+   waitingSw=registration.waiting;
+   if(updateMode==='auto'){applyPendingUpdate();return}
+   render();
+   toast('New update ready — tap Update now!');
+   return;
+  }
+  if(registration.installing){
+   toast('Rythm found an update and is downloading it. Update now will appear when it is ready.');
+   return;
+  }
+  toast('You are already on the latest version of Rythm.');
+ }catch(error){
+  console.error('Rythm update check failed',error);
+  toast('Could not check for updates right now.');
+ }
 }
 function openQueueSyncModal(){
  if(lib.queue.length<2)return toast('Add at least 2 tracks to your queue to use Rythm Flow.');
@@ -1870,13 +1910,7 @@ view.onclick=async e=>{
   return;
  }
  if(e.target.closest('[data-check-update]')){
-  if(!swRegistration){toast('Updates are managed by your browser here.');return}
-  toast('Checking for updates…');
-  try{
-   await swRegistration.update();
-   if(swRegistration.waiting){waitingSw=swRegistration.waiting;render();toast('New update ready — tap Update now!')}
-   else toast('You are on the latest version of Rythm.');
-  }catch{toast('Could not check for updates right now.')}
+  await checkForAppUpdates();
   return;
  }
  if(e.target.closest('[data-apply-update]')){applyPendingUpdate();return}
