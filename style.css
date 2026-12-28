@@ -5749,3 +5749,83 @@ html[data-theme="light"] .music-result-more-menu button:hover { background:rgba(
 @media(prefers-reduced-motion:reduce) {
  #appShell.is-playlist-playing [data-playlist-id].is-queue-source .cd-disc-art { animation:none!important; }
 }
+
+
+/* v66 refinements: bigger Up Next tray, quieter Liquid Glass menu, and a clean mobile CD page. */
+@media(min-width:960px) {
+ #npQueueCdShelf {
+  width:calc(100% + 14px);
+  margin-left:-14px;
+  min-height:166px;
+  padding:14px 13px 12px;
+ }
+ .np-queue-cd-cover {
+  width:min(100%,100px)!important;
+  max-width:100px;
+ }
+}
+@media(min-width:960px) and (max-width:1150px) {
+ #npQueueCdShelf {
+  width:calc(100% + 12px);
+  margin-left:-12px;
+  min-height:150px;
+  padding:11px 9px 10px;
+ }
+ .np-queue-cd-cover {
+  width:min(100%,84px)!important;
+  max-width:84px;
+ }
+}
+
+/* Reduce the raised look of the three-dot glass control without losing its frosted finish. */
+.music-result-more > summary {
+ border-color:rgba(255,255,255,.16)!important;
+ background:
+  linear-gradient(145deg,rgba(255,255,255,.17),rgba(255,255,255,.045)),
+  rgba(115,122,138,.075)!important;
+ box-shadow:0 4px 11px rgba(0,0,0,.075),inset 0 1px 0 rgba(255,255,255,.16)!important;
+}
+.music-result-more > summary:hover,
+.music-result-more[open] > summary {
+ border-color:rgba(var(--playing-rgb,99,102,241),.34)!important;
+ background:
+  linear-gradient(145deg,rgba(255,255,255,.23),rgba(255,255,255,.075)),
+  rgba(115,122,138,.09)!important;
+ box-shadow:0 5px 13px rgba(0,0,0,.09),0 0 0 2px rgba(var(--playing-rgb,99,102,241),.07),inset 0 1px 0 rgba(255,255,255,.22)!important;
+}
+html[data-theme="light"] .music-result-more > summary {
+ border-color:rgba(255,255,255,.48)!important;
+ background:linear-gradient(145deg,rgba(255,255,255,.46),rgba(255,255,255,.22))!important;
+ box-shadow:0 4px 11px rgba(35,44,62,.07),inset 0 1px 0 rgba(255,255,255,.56)!important;
+}
+html[data-theme="light"] .music-result-more > summary:hover,
+html[data-theme="light"] .music-result-more[open] > summary {
+ background:linear-gradient(145deg,rgba(255,255,255,.58),rgba(255,255,255,.30))!important;
+ box-shadow:0 5px 13px rgba(35,44,62,.09),inset 0 1px 0 rgba(255,255,255,.66)!important;
+}
+
+/* The mobile CD slide is a transparent canvas: no card-like shadow behind the jewel case. */
+@media(max-width:959px) {
+ .np-media-swipe > .np-cd-artwork-stage {
+  background:transparent!important;
+  box-shadow:none!important;
+  filter:none!important;
+ }
+ .np-media-swipe > .np-cd-artwork-stage::before,
+ .np-media-swipe > .np-cd-artwork-stage::after {
+  content:none!important;
+  display:none!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  filter:none!important;
+ }
+ .np-media-swipe .np-disc-stage {
+  background:transparent!important;
+  box-shadow:none!important;
+  filter:none!important;
+ }
+ .np-media-swipe .np-now-playing-cd {
+  box-shadow:none!important;
+  filter:none!important;
+ }
+}
