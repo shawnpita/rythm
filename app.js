@@ -9,6 +9,20 @@ import {AUTO_LYRICS_STORAGE_KEY,isSupportedAudioFile,inferAudioMimeType,buildLyr
 import {MIX_BLEND_STORAGE_KEY,MIX_DURATION_STORAGE_KEY,UPDATE_MODE_STORAGE_KEY,normalizeUpdateMode,normalizeCrossfadeSeconds,recordTrackPlay,getTrackPlayCount,mergeTrackPools,computePersonalizedTopTen,computePersonalizedTopArtists,summarizeQueueGenres,synchronizeQueueOrder,extractDominantColorFromImage} from './rythm-engine.js';
 import {QUEUE_MEDIA_SESSION_ACTIONS,clearMediaSessionHandlers,registerMediaSessionHandlers,updateMediaSessionState} from './media-session.js';
 const $=s=>document.querySelector(s), view=$('#view');
+const isIOSViewport=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function syncIOSViewportHeight(){
+ if(!isIOSViewport)return;
+ const viewport=window.visualViewport;
+ const height=Number(viewport?.height)||window.innerHeight||document.documentElement.clientHeight;
+ if(Number.isFinite(height)&&height>0)document.documentElement.style.setProperty('--rythm-ios-viewport-height',`${Math.round(height*100)/100}px`);
+}
+if(isIOSViewport){
+ syncIOSViewportHeight();
+ window.addEventListener('resize',syncIOSViewportHeight,{passive:true});
+ window.addEventListener('orientationchange',()=>window.setTimeout(syncIOSViewportHeight,80),{passive:true});
+ window.visualViewport?.addEventListener('resize',syncIOSViewportHeight,{passive:true});
+ window.visualViewport?.addEventListener('scroll',syncIOSViewportHeight,{passive:true});
+}
 let audio=$('#audio'), deckB=$('#audioDeckB');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 try { ['rythm.jamendoClientId','rythm.listenbrainzUser','rythm.proxyBaseUrl'].forEach(key=>localStorage.removeItem(key)); } catch {}
