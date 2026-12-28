@@ -1080,7 +1080,7 @@ function render(){
        : `<span class="track-thumb-wrap"><span class="cover-fallback" aria-hidden="true">♫</span></span>`;
       const statText=item.plays>0?` · ${item.plays} ${item.plays===1?'play':'plays'}`:'';
       const localBadge=item.isLocalBoosted?'<span class="rank-source-pill">Library</span>':'';
-      return `<div class="row discover-rank-card discover-stack-card ${i===activeTop10Index?'is-active':''}" data-stack-idx="${i}" data-id="${esc(t.id)}" data-l="${l}" data-i="${i}" role="button" tabindex="0" style="--stack-i:${i}"><span class="discover-rank-num">${formatRank(i)}</span>${thumb}<div class="discover-rank-meta"><strong>${esc(t.title)} ${localBadge}</strong><span>${esc(t.artist)}${t.duration?' · '+clock(t.duration):''}${statText}</span></div><div class="discover-rank-actions"><button type="button" class="stack-play-btn" data-a="play" aria-label="Play ${esc(t.title)}">▶</button><button type="button" data-a="like" class="${liked?'on':''}" aria-label="${liked?'Unlike':'Like'} ${esc(t.title)}">${liked?'♥':'♡'}</button><button type="button" data-a="add" aria-label="Add ${esc(t.title)} to playlist">+</button></div></div>`;
+      return `<div class="row discover-rank-card discover-stack-card ${i===activeTop10Index?'is-active':''}" data-stack-idx="${i}" data-id="${esc(t.id)}" data-l="${l}" data-i="${i}" role="button" tabindex="0" style="--stack-i:${i}"><span class="discover-rank-num">${formatRank(i)}</span>${thumb}<div class="discover-rank-meta"><strong>${esc(t.title)} ${localBadge}</strong><span>${esc(t.artist)}${t.duration?' · '+clock(t.duration):''}${statText}</span></div><div class="discover-rank-actions"><button type="button" class="stack-play-btn" data-a="play" aria-label="Play ${esc(t.title)}">▶</button><button type="button" data-a="like" class="${liked?'on':''}" aria-label="${liked?'Unlike':'Like'} ${esc(t.title)}">${liked?'♥':'♡'}</button><button type="button" data-a="add" aria-label="Add ${esc(t.title)} to playlist">+</button></div>${i===0?'<img class="top-one-chrome-sticker" src="./images/top-one-chrome.webp" alt="" aria-hidden="true" decoding="async">':''}</div>`;
      }).join('');
      const setActiveCard=idx=>{
       activeTop10Index=idx;
@@ -1107,10 +1107,10 @@ function render(){
       const mini=entry.art
        ? `<img src="${esc(entry.art)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
        : `<span aria-hidden="true">${esc(String(entry.artist||"♪").trim().slice(0,1).toUpperCase())}</span>`;
-      return `<button type="button" class="discover-artist-card" data-discover-query="${esc(entry.artist)}" aria-label="Explore ${esc(entry.artist)}">
+      return `<button type="button" class="discover-artist-card" data-discover-query="${esc(entry.artist)}" aria-label="View ${esc(entry.artist)} tracks">
        <span class="artist-card-media">${portrait}<span class="artist-card-shade"></span></span>
        <span class="artist-card-head"><strong>${esc(entry.artist)}</strong><span class="artist-card-status"><i aria-hidden="true"></i> Top artist · ${String(idx+1).padStart(2,"0")}</span></span>
-       <span class="artist-card-foot"><span class="artist-card-mini">${mini}</span><span class="artist-card-meta"><b>${plays}</b><small>${sourceLabel}</small></span><span class="artist-card-cta">Explore <i aria-hidden="true">↗</i></span></span>
+       <span class="artist-card-foot"><span class="artist-card-mini">${mini}</span><span class="artist-card-meta"><b>${plays}</b><small>${sourceLabel}</small></span></span>
       </button>`;
      }).join("");
      startArtistRailMotion(artEl);
@@ -1379,8 +1379,8 @@ function render(){
  }
  else{
   const moodFoldersHtml=HOME_MOODS.map(m=>`<button type="button" class="mood-folder-card" data-mood="${esc(m.genre)}" style="--mood-a:${m.c1};--mood-b:${m.c2}"><span class="mood-folder-back" aria-hidden="true"><span class="mood-folder-sheet"></span></span><span class="mood-folder-face"><span class="mood-folder-kicker">${esc(m.genre)}</span><strong>${esc(m.name)}</strong><span class="mood-folder-description">${esc(m.tag)}</span><span class="mood-folder-footer"><span>Explore mood</span><b aria-hidden="true">↗</b></span></span></button>`).join("");
-  view.innerHTML=`<section class="mood-row mood-folder-section"><div class="shelf-heading"><div><span class="section-kicker">Explore</span><h2>Pick a mood</h2></div></div><div class="mood-grid mood-folder-grid">${moodFoldersHtml}</div></section>
-<section class="oji-hero-wrap">
+   const moodSectionHtml=`<section class="mood-row mood-folder-section"><div class="shelf-heading"><div><span class="section-kicker">Explore</span><h2>Pick a mood</h2></div></div><div class="mood-grid mood-folder-grid">${moodFoldersHtml}</div></section>`;
+  view.innerHTML=`<section class="oji-hero-wrap">
     <div class="shelf-heading"><div><span class="section-kicker">Top</span><h2>Trending</h2></div><a href="#search">See all</a></div>
     <div class="oji-hero-card">
      <img id="heroArtImg" class="oji-hero-art" src="" alt="" hidden referrerpolicy="no-referrer">
@@ -1394,7 +1394,8 @@ function render(){
      </div>
     </div>
    </section>
-   <section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Global</span><h2>Top Trending</h2></div><a href="#search">See all</a></div><div id="audiusResults"></div></section>
+   ${moodSectionHtml}
+    <section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Global</span><h2>Top Trending</h2></div><a href="#search">See all</a></div><div id="audiusResults"></div></section>
    ${lib.recent.length?'<section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">History</span><h2>Pick up where you left off</h2></div><a href="#library/recent">See all</a></div>'+rows(lib.recent.slice(0,6))+'</section>':''}
    ${sharedMusicApi?'<section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Catalogue</span><h2>Popular on Jamendo</h2></div><a href="#providers">Provider status</a></div><div id="jamendoResults"></div></section>':''}
    <section class="home-shelf"><div class="shelf-heading"><div><span class="section-kicker">Open archive</span><h2>Archive picks</h2></div><a href="#search">Search all</a></div><div id="archiveResults"></div></section>`;

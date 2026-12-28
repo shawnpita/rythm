@@ -1,4 +1,4 @@
-const CACHE='rythm-v61-discovery-card-refresh';
+const CACHE='rythm-v62-discovery-polish';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
@@ -8,7 +8,7 @@ const CORE_SHELL=[
 ];
 const OPTIONAL_SHELL=[
  './rythm-icon-192.png','./rythm-icon.png','./rythm-icon-maskable.png','./apple-touch-icon.png',
- './images/app-icon.png','./images/dark-bg.jpg','./images/light-bg.jpg','./images/playlist-cd-case.jpeg','./images/discover-no-art.webp'
+ './images/app-icon.png','./images/dark-bg.jpg','./images/light-bg.jpg','./images/playlist-cd-case.jpeg','./images/discover-no-art.webp','./images/top-one-chrome.webp'
 ];
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{

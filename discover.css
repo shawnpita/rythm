@@ -537,3 +537,71 @@ html[data-theme="dark"] .mood-folder-footer b{border-color:rgba(255,255,255,.18)
  .artist-card-status i{animation:none}
  .discover-artist-card,.discover-artist-card:hover,.discover-genre-card,.discover-genre-card:hover,.mood-folder-card,.mood-folder-card:hover{transition:none!important;transform:none!important}
 }
+
+
+/* v62 refinements: consistent genre surface, smaller fading artist cards,
+   and the chrome mark on the first chart card. */
+html[data-theme="light"] .discover-genre-card,
+html[data-theme="dark"] .discover-genre-card {
+  --genre-panel-bg:#1e1e1e;
+  --genre-panel-ink:#f7f7f5;
+  --genre-muted:rgba(255,255,255,.6);
+  border:2px solid #080808;
+  border-radius:29px;
+  background:#080808;
+  box-shadow:0 12px 28px rgba(0,0,0,.24);
+}
+.discover-genre-card .genre-card-panel { background:#1e1e1e;color:#f7f7f5; }
+.discover-genre-card .genre-card-label,
+.discover-genre-card .genre-card-description,
+.discover-genre-card .genre-card-footer small { color:rgba(255,255,255,.59); }
+.discover-artist-card {
+  flex-basis:clamp(166px,17.5vw,190px);
+  min-height:218px;
+  max-height:264px;
+  aspect-ratio:.78;
+  border-radius:25px;
+}
+.artist-card-shade {
+  inset:auto 0 0;
+  height:70%;
+  background:linear-gradient(180deg,transparent 0%,rgba(5,8,14,.08) 22%,rgba(5,8,14,.38) 57%,rgba(5,8,14,.78) 100%);
+  backdrop-filter:blur(13px) saturate(125%);
+  -webkit-backdrop-filter:blur(13px) saturate(125%);
+  mask-image:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.12) 20%,#000 46%);
+  -webkit-mask-image:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.12) 20%,#000 46%);
+}
+.artist-card-head { top:16px; }
+.artist-card-foot { min-height:48px;gap:7px; }
+.artist-card-mini { width:30px;height:30px;flex-basis:30px; }
+.artist-card-cta { display:none!important; }
+.discover-artist-card { cursor:pointer; }
+.row.discover-stack-card:first-child {
+  min-height:112px;
+  grid-template-columns:28px 42px minmax(0,1fr) auto;
+  padding-right:8px;
+}
+.row.discover-stack-card:first-child .track-thumb-wrap { width:42px;height:42px; }
+.row.discover-stack-card:first-child .discover-rank-actions { margin-right:48px; }
+.top-one-chrome-sticker {
+  position:absolute;z-index:3;right:7px;bottom:-8px;width:45px;height:88px;
+  object-fit:contain;object-position:center bottom;pointer-events:none;opacity:.97;
+  filter:drop-shadow(0 4px 6px rgba(0,0,0,.5));
+}
+@media (max-width:760px) {
+  .discover-artist-card { flex-basis:164px;min-height:210px;max-height:236px;border-radius:23px; }
+  .artist-card-head { top:14px;left:10px;right:10px; }
+  .artist-card-foot { left:7px;right:7px;bottom:7px;padding:5px; }
+  .row.discover-stack-card:first-child {
+    min-height:106px;
+    grid-template-columns:25px 40px minmax(0,1fr) auto;
+    gap:8px;padding:10px 6px 10px 8px;
+  }
+  .row.discover-stack-card:first-child .track-thumb-wrap { width:40px;height:40px; }
+  .row.discover-stack-card:first-child .discover-rank-actions { margin-right:42px;gap:1px; }
+  .row.discover-stack-card:first-child .discover-rank-actions button { width:28px;height:30px; }
+  .top-one-chrome-sticker { right:3px;bottom:-7px;width:39px;height:79px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .artist-card-shade { backdrop-filter:none;-webkit-backdrop-filter:none; }
+}
