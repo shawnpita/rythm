@@ -276,7 +276,11 @@
           </form>
           <div id="lyricsLines" class="lyrics-lines"></div>
         </div>
-      </section>
+      <section id="npQueueCdShelf" class="np-queue-cd-shelf" hidden aria-label="Upcoming queue artwork">
+ <div class="np-queue-cd-heading"><span>UP NEXT</span><small id="npQueueCdCount">0 NEXT</small></div>
+ <div id="npQueueCdStrip" class="np-queue-cd-strip"></div>
+</section>
+</section>
           <div class="np-artwork-stage">
           <div id="npArt" class="np-art" role="img" aria-label="Track artwork"></div>
           <header class="np-header">
@@ -400,6 +404,6 @@
   <audio id="audioDeckB" preload="metadata"></audio>
   <script src="./runtime-config.js"></script>
   <script>window.syncNpPagerDots = function() {};</script>
-  <script type="module" src="./app.js?v=63"></script>
+  <script type="module" src="./app.js?v=64"></script>
 </body>
 </html>

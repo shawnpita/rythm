@@ -1,4 +1,4 @@
-const CACHE='rythm-v63-artist-hero-artwork';
+const CACHE='rythm-v64-queue-cds-track-menus';
 const ROOT=new URL('./',self.registration.scope);
 const CORE_SHELL=[
   './','./index.html','./style.css','./discover.css','./app.js','./media-session.js',
